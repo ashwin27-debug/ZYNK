@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create account — ZYNK</title>
+  <link rel="stylesheet" href="../css/auth.css">
+</head>
+<body>
+  <main class="auth-shell">
+    <section class="auth-card">
+      <a class="brand" href="../index.html">ZYNK<span>.</span></a>
+      <p class="eyebrow">JOIN THE COMMUNITY</p>
+      <h1>Create account</h1>
+      <p class="subtitle">Start sharing moments and connecting with people.</p>
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
+      <form id="register-form">
+        <div class="field"><label for="display-name">Display name</label><input id="display-name" name="displayName" autocomplete="name" maxlength="60" required></div>
+        <div class="field"><label for="username">Username</label><input id="username" name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" placeholder="your_username" required></div>
+        <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+        <div class="field"><label for="confirm-password">Confirm password</label><input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></div>
+        <button class="button primary" type="submit">Create account</button>
+      </form>
+      <p class="auth-footer">Already have an account? <a href="login.html">Log in</a></p>
+    </section>
+  </main>
+  <script type="module" src="../js/auth.js"></script>
+</body>
+</html>
