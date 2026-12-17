@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10101b"><title>ZYNK — Messages</title>
+  <link rel="stylesheet" href="../css/chat.css">
+</head>
+<body>
+  <div class="chat-app">
+    <aside class="sidebar">
+      <header class="side-header"><a class="brand" href="../index.html">ZYNK<span>.</span></a><a class="back-link" href="home.html">Home</a></header>
+      <div class="side-actions">
+        <input id="user-search" type="search" placeholder="Find a username…" autocomplete="off" aria-label="Find a user">
+        <button id="new-chat" class="accent-btn" type="button">＋ New chat</button>
+        <button id="new-group" class="soft-btn" type="button">＋ Group</button>
+      </div>
+      <div id="user-results" class="user-results" aria-live="polite"></div>
+      <div class="list-heading">MESSAGES</div>
+      <div id="conversation-list" class="conversation-list"><p class="empty">Loading conversations…</p></div>
+      <footer class="side-footer"><span id="my-identity">Signed in</span><button id="logout" class="soft-btn" type="button">Log out</button></footer>
+    </aside>
+
+    <main class="chat-main">
+      <header class="chat-topbar">
+        <div class="peer-info"><div id="peer-avatar" class="avatar">Z</div><div><strong id="peer-name">Your messages</strong><small id="peer-status">Choose a conversation to start</small></div></div>
+        <div class="call-actions"><button id="audio-call" class="icon-btn" type="button" disabled title="Start audio call" aria-label="Start audio call">☎</button><button id="video-call" class="icon-btn" type="button" disabled title="Start video call" aria-label="Start video call">▣</button></div>
+      </header>
+      <section id="messages" class="messages"><div class="welcome"><div class="welcome-mark">Z.</div><h1>Stay close.</h1><p>Choose a conversation or start a new chat.</p></div></section>
+      <div id="typing" class="typing" aria-live="polite"></div>
+      <form id="message-form" class="composer">
+        <label class="attach-btn" title="Attach image, video or file">＋<input id="attachment" type="file" accept="image/*,video/mp4,video/webm,.pdf" hidden></label>
+        <input id="message-input" type="text" placeholder="Write a message…" maxlength="10000" autocomplete="off" disabled aria-label="Message">
+        <button id="send-button" class="send-btn" type="submit" disabled>Send</button>
+      </form>
+      <div id="attachment-name" class="attachment-name"></div>
+    </main>
+  </div>
+
+  <div id="call-modal" class="call-modal" hidden>
+    <div class="call-card">
+      <div class="call-label" id="call-label">ZYNK CALL</div>
+      <h2 id="call-title">Calling…</h2><p id="call-subtitle">Connecting securely peer-to-peer</p>
+      <div class="video-stage"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay muted playsinline></video></div>
+      <div class="call-controls">
+        <button id="accept-call" class="accent-btn" type="button" hidden>Accept</button>
+        <button id="mute-call" class="soft-btn" type="button">Mute mic</button>
+        <button id="camera-call" class="soft-btn" type="button">Camera off</button>
+        <button id="end-call" class="end-btn" type="button">End call</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="../js/chat.js"></script>
+</body>
+</html>
