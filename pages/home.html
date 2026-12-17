@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZYNK — Account</title>
+  <link rel="stylesheet" href="../css/auth.css">
+</head>
+<body data-protected="true">
+  <header class="home-bar">
+    <a class="brand" href="../index.html">ZYNK<span>.</span></a>
+    <button id="logout-button" class="button secondary" type="button">Log out</button>
+  </header>
+  <main class="home-content">
+    <p class="eyebrow">AUTHENTICATION COMPLETE</p>
+    <h1>Welcome to ZYNK!</h1>
+    <p class="muted">You are signed in as <strong id="user-email">checking session...</strong></p>
+    <p class="muted">This is a temporary protected page for testing Phase 3. The social feed will be built in a later phase.</p>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  </main>
+  <script type="module" src="../js/auth.js"></script>
+</body>
+</html>
