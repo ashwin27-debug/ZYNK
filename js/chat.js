@@ -219,6 +219,10 @@ async function acceptCall(){
     state.remoteStream=new MediaStream();$("local-video").srcObject=state.localStream;
     $("local-video").style.display=state.callType==="video"?"block":"none";$("remote-video").style.display=state.callType==="video"?"block":"none";
     setupPeer();await state.peer.setRemoteDescription(new RTCSessionDescription(incoming.signal.payload));
+    // ICE candidates may arrive while the incoming-call prompt is still open.
+    const {data:earlySignals}=await supabase.from("call_signals").select("payload")
+      .eq("call_id",state.call.id).eq("recipient_id",state.user.id).eq("signal_type","ice-candidate");
+    for(const item of (earlySignals||[]))state.queuedCandidates.push(item.payload);
     for(const c of state.queuedCandidates)await state.peer.addIceCandidate(new RTCIceCandidate(c));state.queuedCandidates=[];
     const answer=await state.peer.createAnswer();await state.peer.setLocalDescription(answer);await sendSignal(state.call.peerId,"answer",answer);
     await supabase.from("call_sessions").update({status:"accepted",accepted_at:new Date().toISOString()}).eq("id",state.call.id);
