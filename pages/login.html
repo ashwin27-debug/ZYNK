@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log in — ZYNK</title>
+  <link rel="stylesheet" href="../css/auth.css">
+</head>
+<body>
+  <main class="auth-shell">
+    <section class="auth-card">
+      <a class="brand" href="../index.html">ZYNK<span>.</span></a>
+      <p class="eyebrow">WELCOME BACK</p>
+      <h1>Log in</h1>
+      <p class="subtitle">Good to have you back. Sign in to continue.</p>
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
+      <form id="login-form">
+        <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+        <button class="button primary" type="submit">Log in</button>
+      </form>
+      <div class="form-links" style="margin-top:16px"><a href="reset-password.html">Forgot password?</a><a href="register.html">Create account</a></div>
+      <p class="auth-footer"><a href="../index.html">Back to ZYNK home</a></p>
+    </section>
+  </main>
+  <script type="module" src="../js/auth.js"></script>
+</body>
+</html>
