@@ -19,8 +19,16 @@ function setBusy(form, busy, label = "Please wait...") {
   }
   button.disabled = busy;
 }
+const ZYNK_PUBLIC_URL = "https://zynk-gray.vercel.app";
+
 function getAppUrl(path) {
   return new URL(path, window.location.origin).toString();
+}
+
+// Auth emails must return to the deployed app, not whichever local port
+// happened to be used when the account was created or recovery was requested.
+function getAuthRedirectUrl(path) {
+  return new URL(path, ZYNK_PUBLIC_URL).toString();
 }
 
 const registerForm = byId("register-form");
@@ -54,7 +62,7 @@ if (registerForm) {
       password,
       options: {
         data: { username, display_name: displayName },
-        emailRedirectTo: getAppUrl("/pages/login.html")
+        emailRedirectTo: getAuthRedirectUrl("/pages/login.html")
       }
     });
     setBusy(form, false);
@@ -101,7 +109,7 @@ if (resetForm) {
     setBusy(form, true, "Sending link...");
     const { error } = await supabase.auth.resetPasswordForEmail(
       byId("email").value.trim(),
-      { redirectTo: getAppUrl("/pages/reset-password.html") }
+      { redirectTo: getAuthRedirectUrl("/pages/reset-password.html") }
     );
     setBusy(form, false);
     if (error) showNotice(error.message);
