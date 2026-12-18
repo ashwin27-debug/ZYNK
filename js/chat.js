@@ -125,10 +125,23 @@ async function sendMessage(event){
   finally{$("send-button").disabled=false;input.focus();}
 }
 async function searchUsers(query){
-  const box=$("user-results");if(query.length<2){box.innerHTML="";return;}
-  const {data,error}=await supabase.from("profiles").select("id,username,display_name,avatar_url").ilike("username",query+"%").neq("id",state.user.id).limit(8);
-  if(error){toast(error.message);return;}
-  box.innerHTML=(data||[]).map(p=>'<button class="user-result" data-user="'+p.id+'"><div class="avatar">'+avatarMarkup(p)+'</div><div><strong>'+escapeHtml(profileName(p))+'</strong><small>@'+escapeHtml(p.username)+'</small></div></button>').join("")||'<p class="empty">No matching users.</p>';
+  const box=$("user-results");
+  const term=String(query||"").trim().replace(/[^\\p{L}\\p{N}_.\\-\\s]/gu,"").slice(0,40);
+  if(term.length<2){
+    box.innerHTML='<p class="empty">Type at least 2 characters to find people.</p>';
+    return;
+  }
+  box.innerHTML='<p class="empty">Searching ZYNK accounts…</p>';
+  const pattern="%"+term+"%";
+  const {data,error}=await supabase.from("profiles")
+    .select("id,username,display_name,avatar_url")
+    .neq("id",state.user.id)
+    .or("username.ilike."+pattern+",display_name.ilike."+pattern)
+    .order("username",{ascending:true})
+    .limit(12);
+  if(error){box.innerHTML='<p class="empty">Could not search accounts. Please try again.</p>';toast(error.message);return;}
+  if(!data?.length){box.innerHTML='<p class="empty">No accounts found. Check the spelling and try again.</p>';return;}
+  box.innerHTML=data.map(p=>'<div class="user-result-card"><div class="user-result-person"><div class="avatar">'+avatarMarkup(p)+'</div><div class="user-result-copy"><strong>'+escapeHtml(profileName(p))+'</strong><small>@'+escapeHtml(p.username||"member")+'</small></div></div><button class="user-message-btn" type="button" data-user="'+escapeHtml(p.id)+'">Message</button></div>').join("");
   box.querySelectorAll("[data-user]").forEach(b=>b.addEventListener("click",()=>startConversation([b.dataset.user],null)));
 }
 async function startConversation(memberIds,title){
