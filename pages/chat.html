@@ -2,54 +2,80 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#10101b"><title>ZYNK — Messages</title>
+  <meta name="theme-color" content="#10101b"><title>ZYNK — Social & Messages</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/images/zynk-logo.svg">
   <link rel="stylesheet" href="../css/chat.css">
 </head>
 <body>
-  <div class="chat-app">
-    <aside class="sidebar">
-      <header class="side-header"><a class="brand" href="../index.html">ZYNK<span>.</span></a><a class="back-link" href="home.html">Home</a></header>
-      <div class="side-actions">
-        <input id="user-search" type="search" placeholder="Find a username…" autocomplete="off" aria-label="Find a user">
-        <button id="new-chat" class="accent-btn" type="button">＋ New chat</button>
-        <button id="new-group" class="soft-btn" type="button">＋ Group</button>
-      </div>
-      <div id="user-results" class="user-results" aria-live="polite"></div>
-      <div class="list-heading">MESSAGES</div>
-      <div id="conversation-list" class="conversation-list"><p class="empty">Loading conversations…</p></div>
-      <footer class="side-footer"><span id="my-identity">Signed in</span><button id="logout" class="soft-btn" type="button">Log out</button></footer>
+  <div class="social-shell">
+    <aside class="social-rail">
+      <a class="rail-brand" href="../index.html"><img src="../assets/images/zynk-logo.svg" alt="ZYNK logo"><span>ZYNK</span></a>
+      <nav class="rail-nav" aria-label="Main navigation">
+        <a class="rail-link active" href="chat.html"><span>⌂</span><b>Home & Messages</b></a>
+        <a class="rail-link" href="#discover"><span>⌕</span><b>Explore</b></a>
+        <a class="rail-link" href="#stories"><span>◉</span><b>Stories</b></a>
+        <a class="rail-link" href="#notifications"><span>♡</span><b>Notifications</b></a>
+        <a class="rail-link" href="#create"><span>＋</span><b>Create post</b></a>
+        <a class="rail-link" href="home.html"><span>◎</span><b>My account</b></a>
+      </nav>
+      <div class="rail-bottom"><button id="logout" class="rail-logout" type="button">↪ <b>Log out</b></button></div>
     </aside>
 
-    <main class="chat-main">
-      <header class="chat-topbar">
-        <div class="peer-info"><div id="peer-avatar" class="avatar">Z</div><div><strong id="peer-name">Your messages</strong><small id="peer-status">Choose a conversation to start</small></div></div>
-        <div class="call-actions"><button id="audio-call" class="icon-btn" type="button" disabled title="Start audio call" aria-label="Start audio call">☎</button><button id="video-call" class="icon-btn" type="button" disabled title="Start video call" aria-label="Start video call">▣</button></div>
+    <main class="social-content">
+      <header class="social-header">
+        <div><div class="social-kicker">YOUR COMMUNITY, YOUR SPACE</div><h1>Good to see you <span>✨</span></h1></div>
+        <div class="header-actions"><label class="global-search">⌕ <input id="user-search" type="search" placeholder="Find people by username…" autocomplete="off" aria-label="Find people"></label><a class="header-avatar" href="home.html" title="My account">Z</a></div>
       </header>
-      <section id="messages" class="messages"><div class="welcome"><div class="welcome-mark">Z.</div><h1>Stay close.</h1><p>Choose a conversation or start a new chat.</p></div></section>
-      <div id="typing" class="typing" aria-live="polite"></div>
-      <form id="message-form" class="composer">
-        <label class="attach-btn" title="Attach image, video or file">＋<input id="attachment" type="file" accept="image/*,video/mp4,video/webm,.pdf" hidden></label>
-        <input id="message-input" type="text" placeholder="Write a message…" maxlength="10000" autocomplete="off" disabled aria-label="Message">
-        <button id="send-button" class="send-btn" type="submit" disabled>Send</button>
-      </form>
-      <div id="attachment-name" class="attachment-name"></div>
+      <section class="social-layout">
+        <div class="social-primary">
+          <section id="stories" class="surface story-panel">
+            <div class="section-heading"><div><h2>Stories</h2><p>Little moments from your people</p></div><span class="section-tag">24 HOURS</span></div>
+            <div class="story-list">
+              <div class="story-item own-story"><div class="story-ring"><span>＋</span></div><small>Your story</small></div>
+              <div class="story-item"><div class="story-ring ring-one"><span>✦</span></div><small>Discover</small></div>
+              <div class="story-item"><div class="story-ring ring-two"><span>☺</span></div><small>Friends</small></div>
+              <div class="story-item"><div class="story-ring ring-three"><span>☀</span></div><small>Moments</small></div>
+              <div class="story-item"><div class="story-ring ring-four"><span>♫</span></div><small>Vibes</small></div>
+            </div>
+          </section>
+
+          <section id="discover" class="surface discover-panel">
+            <div class="section-heading"><div><h2>Discover ZYNK</h2><p>Find people and start conversations</p></div><span class="sparkle">✧</span></div>
+            <div id="user-results" class="user-results"><p class="empty">Search for a username above to discover people.</p></div>
+            <div class="discover-hint"><span>✦</span><div><strong>Your next connection could be one search away.</strong><small>Search by username to open a private conversation.</small></div></div>
+          </section>
+
+          <section class="surface messaging-panel">
+            <div class="section-heading message-heading"><div><h2>Your messages</h2><p>Private chats, group conversations and calls</p></div><div class="message-actions"><button id="new-chat" class="accent-btn" type="button">＋ New chat</button><button id="new-group" class="soft-btn" type="button">＋ Group</button></div></div>
+            <div class="chat-workspace">
+              <aside class="conversation-sidebar"><div class="list-heading">RECENT CONVERSATIONS</div><div id="conversation-list" class="conversation-list"><p class="empty">Loading conversations…</p></div></aside>
+              <section class="chat-main">
+                <header class="chat-topbar">
+                  <div class="peer-info"><div id="peer-avatar" class="avatar">Z</div><div><strong id="peer-name">Your messages</strong><small id="peer-status">Choose a conversation to start</small></div></div>
+                  <div class="call-actions"><button id="audio-call" class="icon-btn" type="button" disabled title="Start audio call" aria-label="Start audio call">☎</button><button id="video-call" class="icon-btn" type="button" disabled title="Start video call" aria-label="Start video call">▣</button></div>
+                </header>
+                <section id="messages" class="messages"><div class="welcome"><div class="welcome-mark">Z.</div><h1>Stay close.</h1><p>Choose a conversation or find someone new.</p></div></section>
+                <div id="typing" class="typing" aria-live="polite"></div>
+                <form id="message-form" class="composer">
+                  <label class="attach-btn" title="Attach image, video or file">＋<input id="attachment" type="file" accept="image/*,video/mp4,video/webm,.pdf" hidden></label>
+                  <input id="message-input" type="text" placeholder="Write a message…" maxlength="10000" autocomplete="off" disabled aria-label="Message">
+                  <button id="send-button" class="send-btn" type="submit" disabled>Send</button>
+                </form>
+                <div id="attachment-name" class="attachment-name"></div>
+              </section>
+            </div>
+          </section>
+        </div>
+        <aside class="social-aside">
+          <section class="surface profile-card"><div class="profile-cover"></div><div class="profile-avatar">Z</div><div class="profile-card-content"><strong id="my-identity">Your ZYNK account</strong><small>Welcome to your community</small><a href="home.html">View account settings ↗</a></div></section>
+          <section id="notifications" class="surface side-info"><div class="section-heading"><h2>Stay in the loop</h2><span>♡</span></div><p>New messages and call invitations will appear in your conversations.</p><div class="info-line"><span class="info-dot"></span> Your inbox is ready</div></section>
+          <section id="create" class="surface side-info community-note"><span class="note-icon">✧</span><h3>Make it yours.</h3><p>Share moments, find your people and keep your conversations close.</p></section>
+        </aside>
+      </section>
     </main>
   </div>
 
-  <div id="call-modal" class="call-modal" hidden>
-    <div class="call-card">
-      <div class="call-label" id="call-label">ZYNK CALL</div>
-      <h2 id="call-title">Calling…</h2><p id="call-subtitle">Connecting securely peer-to-peer</p>
-      <div class="video-stage"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay muted playsinline></video></div>
-      <div class="call-controls">
-        <button id="accept-call" class="accent-btn" type="button" hidden>Accept</button>
-        <button id="mute-call" class="soft-btn" type="button">Mute mic</button>
-        <button id="camera-call" class="soft-btn" type="button">Camera off</button>
-        <button id="end-call" class="end-btn" type="button">End call</button>
-      </div>
-    </div>
-  </div>
+  <div id="call-modal" class="call-modal" hidden><div class="call-card"><div class="call-label" id="call-label">ZYNK CALL</div><h2 id="call-title">Calling…</h2><p id="call-subtitle">Connecting securely peer-to-peer</p><div class="video-stage"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay muted playsinline></video></div><div class="call-controls"><button id="accept-call" class="accent-btn" type="button" hidden>Accept</button><button id="mute-call" class="soft-btn" type="button">Mute mic</button><button id="camera-call" class="soft-btn" type="button">Camera off</button><button id="end-call" class="end-btn" type="button">End call</button></div></div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="../js/chat.js"></script>
-</body>
-</html>
+</body></html>
