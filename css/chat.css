@@ -155,3 +155,86 @@ body[data-view="chat"] .social-header h1{font-size:27px}
  body[data-view="home"] .social-layout{grid-template-columns:minmax(0,1fr)}
  body[data-view="chat"] .messaging-panel{max-width:none}
 }
+
+
+/* Instagram-inspired light theme */
+:root{
+  color-scheme:light;
+  --bg:#fafafa;
+  --panel:#ffffff;
+  --panel2:#f5f5f5;
+  --surface:#ffffff;
+  --surface-soft:#f7f7f7;
+  --text:#262626;
+  --muted:#737373;
+  --accent:#405de6;
+  --pink:#e1306c;
+  --line:#dbdbdb;
+}
+body{background:#fafafa;color:#262626}
+.social-shell,.chat-app{background:#fafafa}
+.social-shell{background:#fafafa}
+.social-rail,.sidebar{background:#fff;border-color:#dbdbdb}
+.rail-link,.rail-logout,.back-link{color:#262626}
+.rail-link:hover,.rail-link.active{background:#f5f5f5;border-color:#efefef;color:#111}
+.social-content{background:#fafafa}
+.surface,.side-info,.profile-card,.creator-card,.pulse-card,.instagram-picks{
+  background:#fff;border:1px solid #dbdbdb;box-shadow:none
+}
+.side-header,.chat-topbar,.composer,.side-footer{border-color:#dbdbdb}
+.global-search,.side-actions input,.composer input,.comment-form input{
+  background:#efefef;border:1px solid transparent;color:#262626
+}
+.global-search input,.side-actions input::placeholder,.composer input::placeholder{color:#737373}
+.global-search:focus-within,.side-actions input:focus,.composer input:focus,.comment-form input:focus{border-color:#a8a8a8}
+.accent-btn,.send-btn,.user-message-btn{
+  background:linear-gradient(110deg,#feda75 0%,#fa7e1e 25%,#d62976 58%,#962fbf 78%,#4f5bd5 100%);
+  color:#fff
+}
+.brand span{background:linear-gradient(110deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rail-brand img{background:#fff}
+.rail-link span{color:#262626}
+.story-ring{background:linear-gradient(#fff,#fff) padding-box,linear-gradient(45deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5) border-box}
+.story-ring span,.ring-one span,.ring-two span,.ring-three span,.ring-four span{background:#f3f3f3;color:#262626}
+.own-story .story-ring{background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,#c7c7c7,#8e8e8e) border-box}
+.own-story .story-ring span{background:#f3f3f3}
+.discover-hint{background:#f7f7f7;color:#405de6}
+.discover-hint strong,.feed-author strong,.user-result-copy strong,.section-heading h2{color:#262626}
+.discover-hint small,.section-heading p,.user-result-copy small{color:#737373}
+.chat-workspace,.conversation-sidebar{background:#fff;border-color:#dbdbdb}
+.conversation:hover,.conversation.active,.user-result:hover{background:#f5f5f5}
+.conversation,.user-result{color:#262626}
+.message-bubble{background:#efefef;color:#262626;border-color:#efefef}
+.mine .message-bubble{background:linear-gradient(120deg,#833ab4,#fd1d1d,#fcb045);color:#fff}
+.message-meta{color:#737373}
+.mine .message-meta{color:rgba(255,255,255,.8)}
+.icon-btn,.soft-btn,.attach-btn{background:#fff;color:#262626;border-color:#dbdbdb}
+.feed-post,.post-composer,.instagram-embed-card,.user-result-card{
+  background:#fff;border-color:#dbdbdb
+}
+.feed-tab{color:#737373}
+.feed-tab.active{color:#262626;border-color:#d62976}
+.feed-action{color:#262626}
+.feed-action.liked{color:#ed4956}
+.feed-caption,.comment-line{color:#262626}
+.comment-line b{color:#262626}
+.comment-form button,.creator-card>a,.instagram-embed-card>a{color:#385898}
+.feed-empty,.media-unavailable{color:#737373}
+.feed-empty strong{color:#262626}
+.profile-cover{background:linear-gradient(110deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5)}
+.profile-avatar,.header-avatar,.avatar{background:linear-gradient(135deg,#feda75,#d62976,#962fbf,#4f5bd5);color:#fff}
+.profile-card-content strong{color:#262626}
+.profile-card-content small,.side-info p,.pulse-card p{color:#737373}
+.info-line{color:#3897f0}
+.pulse-card{background:linear-gradient(135deg,#fff7ed,#fff,#fdf2f8)}
+.pulse-eyebrow,.note-icon{color:#d62976}
+.pulse-card h3{color:#262626}
+.pulse-button,.story-add-btn,.media-pick{background:#fff;color:#d62976;border-color:#f3c3d5}
+.call-card{background:#fff;color:#262626}
+.video-stage{background:#efefef}
+.call-label{color:#d62976}
+.toast{background:#262626;color:#fff;border-color:#262626}
+.instagram-embed-card iframe{background:#fff}
+@media(max-width:760px){
+  .social-rail{background:#fff}
+}
