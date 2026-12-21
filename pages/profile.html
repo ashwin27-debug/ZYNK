@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fafafa"><title>ZYNK — Profile</title>
+<link rel="icon" type="image/svg+xml" href="../assets/images/zynk-logo.svg">
+<link rel="stylesheet" href="../css/chat.css">
+</head>
+<body style="background:#fafafa;color:#262626">
+<main class="profile-page">
+  <header class="profile-topbar"><a href="home.html">ZYNK</a><div class="profile-top-actions"><a class="profile-action" href="home.html">Home</a><a class="profile-action" href="chat.html">Messages</a><button id="profile-logout" class="profile-action" type="button">Log out</button></div></header>
+  <section class="profile-hero">
+    <div class="profile-photo-wrap"><div id="profile-photo" class="profile-photo">Z</div></div>
+    <div class="profile-identity">
+      <div class="profile-identity-top"><h1 id="profile-username">Loading profile…</h1><button id="edit-profile-toggle" class="profile-action" type="button" hidden>Edit profile</button></div>
+      <div class="profile-stats"><span><strong id="profile-post-count">0</strong> posts</span><span><strong id="profile-follower-count">0</strong> followers</span><span><strong id="profile-following-count">0</strong> following</span></div>
+      <div class="profile-bio"><strong id="profile-display-name"></strong><span id="profile-bio-text"> </span></div>
+    </div>
+  </section>
+  <form id="profile-edit-form" class="profile-edit-form" hidden>
+    <label>Display name<input id="edit-display-name" maxlength="60" placeholder="Your name"></label>
+    <label>Username<input id="edit-username" maxlength="30" placeholder="your_username"></label>
+    <label>Bio<textarea id="edit-bio" maxlength="160" placeholder="Tell people a little about yourself"></textarea></label>
+    <label>Profile photo URL<input id="edit-avatar-url" type="url" placeholder="https://…"></label>
+    <div id="profile-status" class="profile-status" role="status"></div>
+    <div class="profile-edit-actions"><button id="cancel-profile-edit" class="profile-action" type="button">Cancel</button><button class="profile-action" type="submit">Save changes</button></div>
+  </form>
+  <nav class="profile-tabs" aria-label="Profile posts"><button class="profile-tab active" data-profile-tab="posts" type="button">▦ POSTS</button><button class="profile-tab" data-profile-tab="reels" type="button">▶ REELS</button></nav>
+  <section id="profile-post-grid" class="profile-post-grid"><p class="profile-empty">Loading posts…</p></section>
+</main>
+<script type="module" src="../js/profile.js"></script>
+</body></html>
