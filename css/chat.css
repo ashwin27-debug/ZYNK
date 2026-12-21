@@ -123,3 +123,14 @@ body{background:#0d0d17}
  .creator-stats strong{font-size:18px}
  .vault-action{margin-left:0}
 }
+
+
+/* Official Instagram embeds: creator-hosted content stays on Instagram */
+.instagram-picks{padding:19px}
+.instagram-embed-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.instagram-embed-card{min-width:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:rgba(8,8,18,.24)}
+.instagram-embed-title{margin:0 0 9px;color:var(--text);font-size:12px;font-weight:700}
+.instagram-embed-card iframe{display:block;width:100%;height:560px;max-height:72vh;border:0;border-radius:10px;background:#10101b}
+.instagram-embed-card>a{display:inline-block;margin-top:9px;color:#d8b4fe;font-size:10px;font-weight:700;text-decoration:none}
+.instagram-embed-card>a:hover{text-decoration:underline}
+@media(max-width:760px){.instagram-embed-grid{grid-template-columns:1fr}.instagram-embed-card iframe{height:600px;max-height:75vh}}
