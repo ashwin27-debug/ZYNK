@@ -134,3 +134,24 @@ body{background:#0d0d17}
 .instagram-embed-card>a{display:inline-block;margin-top:9px;color:#d8b4fe;font-size:10px;font-weight:700;text-decoration:none}
 .instagram-embed-card>a:hover{text-decoration:underline}
 @media(max-width:760px){.instagram-embed-grid{grid-template-columns:1fr}.instagram-embed-card iframe{height:600px;max-height:75vh}}
+
+
+/* Separate ZYNK Home and Messages screens */
+body[data-view="home"] .messaging-panel,
+body[data-view="home"] .call-modal{display:none!important}
+body[data-view="home"] .social-layout{grid-template-columns:minmax(0,1fr) 275px}
+body[data-view="chat"] .story-panel,
+body[data-view="chat"] .instagram-picks,
+body[data-view="chat"] .feed-panel,
+body[data-view="chat"] .story-viewer,
+body[data-view="chat"] .discover-panel,
+body[data-view="chat"] .social-aside{display:none!important}
+body[data-view="chat"] .social-layout{display:block}
+body[data-view="chat"] .social-primary{display:block}
+body[data-view="chat"] .messaging-panel{max-width:1200px;margin:0 auto}
+body[data-view="chat"] .social-header{margin-bottom:18px}
+body[data-view="chat"] .social-header h1{font-size:27px}
+@media(max-width:760px){
+ body[data-view="home"] .social-layout{grid-template-columns:minmax(0,1fr)}
+ body[data-view="chat"] .messaging-panel{max-width:none}
+}
