@@ -86,3 +86,40 @@ body{background:#0d0d17}
  .post-composer-bottom>span{flex-basis:100%;order:3}
  .feed-media{max-height:520px}
 }
+
+
+/* ZYNK signature experience: Vault, Pulse and creator snapshot */
+.creator-card,.pulse-card{padding:17px}
+.creator-card .section-heading{margin-bottom:14px}
+.creator-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.creator-stats>div{padding:12px 7px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);text-align:center}
+.creator-stats strong,.creator-stats small{display:block}
+.creator-stats strong{font-size:20px;letter-spacing:-.8px}
+.creator-stats small{margin-top:4px;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:1px}
+.creator-card>a{display:inline-block;margin-top:13px;color:#d8b4fe;font-size:10px;text-decoration:none}
+.pulse-card{position:relative;overflow:hidden;background:radial-gradient(circle at 100% 0%,rgba(236,72,153,.24),transparent 48%),linear-gradient(145deg,rgba(91,33,182,.24),rgba(27,27,44,.98))}
+.pulse-eyebrow{font-size:9px;font-weight:800;letter-spacing:1.5px;color:#f0abfc}
+.pulse-card h3{font-size:17px;line-height:1.4;margin:12px 0 7px;letter-spacing:-.3px}
+.pulse-card p{font-size:11px;color:var(--muted);line-height:1.6;margin:0 0 14px}
+.pulse-button{border:1px solid rgba(216,180,254,.25);border-radius:10px;padding:9px 12px;background:rgba(124,58,237,.18);color:#f5d0fe;font-size:10px;font-weight:800;cursor:pointer}
+.vault-action{margin-left:auto}
+.vault-action.saved{color:#f0abfc}
+.feed-tabs{flex-wrap:wrap}
+.feed-tab{white-space:nowrap}
+.rail-link[href="#feed"] span{font-weight:800}
+@media(max-width:1100px){
+ .social-aside{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .profile-card{grid-row:auto}
+ .creator-stats{gap:5px}
+ .creator-stats>div{padding:10px 4px}
+}
+@media(max-width:760px){
+ .social-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pulse-card{grid-column:span 2}
+}
+@media(max-width:480px){
+ .social-aside{grid-template-columns:1fr}
+ .pulse-card{grid-column:auto}
+ .creator-stats strong{font-size:18px}
+ .vault-action{margin-left:0}
+}
