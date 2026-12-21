@@ -1,7 +1,7 @@
 import { supabase } from "./supabase.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false };
+const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false, feedMode:"posts", stories:[] };
 const toast = (message) => { const el=$("toast"); el.textContent=message; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),3200); };
 const initials = (name="Z") => name.trim().slice(0,1).toUpperCase() || "Z";
 const escapeHtml = (value="") => String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -24,8 +24,10 @@ async function init(){
   const {data:profile}=await supabase.from("profiles").select("*").eq("id",state.user.id).maybeSingle();
   state.profile=profile;
   $("my-identity").textContent=profile?.username ? "@"+profile.username : state.user.email;
-  await loadConversations();
+  $("composer-avatar").innerHTML=avatarMarkup(profile);
+  await Promise.all([loadConversations(),loadFeed(),loadStories()]);
   subscribeIncomingCalls();
+  subscribeSocialUpdates();
 }
 async function loadConversations(){
   const {data,error}=await supabase.from("conversation_members")
@@ -262,8 +264,170 @@ function cleanupCall(close=true){
   $("local-video").srcObject=null;$("remote-video").srcObject=null;$("accept-call").hidden=true;$("mute-call").hidden=false;$("camera-call").hidden=false;
   if(close)$("call-modal").hidden=true;
 }
+
+const SOCIAL_BUCKET="zynk-social-media";
+const mediaAllowed=["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm"];
+const mediaKind=(file)=>file.type.startsWith("image/")?"image":"video";
+async function signedSocialUrl(path){
+  const {data,error}=await supabase.storage.from(SOCIAL_BUCKET).createSignedUrl(path,3600);
+  if(error) throw error;
+  return data.signedUrl;
+}
+async function uploadSocialFile(file,folder){
+  if(!file||!mediaAllowed.includes(file.type))throw new Error("Choose a JPG, PNG, WEBP, GIF, MP4 or WEBM file.");
+  if(file.size>50*1024*1024)throw new Error("Please choose a file smaller than 50 MB.");
+  const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+  const path=state.user.id+"/"+folder+"/"+crypto.randomUUID()+"-"+safeName;
+  const {error}=await supabase.storage.from(SOCIAL_BUCKET).upload(path,file,{upsert:false,contentType:file.type});
+  if(error)throw error;
+  return path;
+}
+function subscribeSocialUpdates(){
+  supabase.channel("zynk-social-feed-"+state.user.id)
+    .on("postgres_changes",{event:"*",schema:"public",table:"posts"},()=>loadFeed())
+    .on("postgres_changes",{event:"*",schema:"public",table:"post_likes"},()=>loadFeed())
+    .on("postgres_changes",{event:"*",schema:"public",table:"comments"},()=>loadFeed())
+    .on("postgres_changes",{event:"*",schema:"public",table:"stories"},()=>loadStories())
+    .subscribe();
+}
+async function loadFeed(){
+  const box=$("feed-list");
+  if(!box)return;
+  box.innerHTML='<p class="empty">Loading community posts…</p>';
+  let query=supabase.from("posts")
+    .select("id,user_id,caption,media_url,media_type,is_reel,created_at,profiles!posts_user_id_fkey(id,username,display_name,avatar_url)")
+    .order("created_at",{ascending:false}).limit(40);
+  query=query.eq("is_reel",state.feedMode==="reels");
+  const {data:posts,error}=await query;
+  if(error){box.innerHTML='<p class="empty">Could not load posts: '+escapeHtml(error.message)+'</p>';return;}
+  if(!posts?.length){box.innerHTML='<div class="feed-empty"><span>✧</span><strong>'+ (state.feedMode==="reels"?"No reels yet":"Your feed is waiting for its first post")+'</strong><small>Share a photo or video to get the community started.</small></div>';return;}
+  const ids=posts.map(p=>p.id);
+  const [likesRes,commentsRes]=await Promise.all([
+    supabase.from("post_likes").select("post_id,user_id").in("post_id",ids),
+    supabase.from("comments").select("post_id,user_id,content,created_at").in("post_id",ids).order("created_at",{ascending:false})
+  ]);
+  const likes=likesRes.data||[],comments=commentsRes.data||[];
+  const userIds=[...new Set(comments.map(c=>c.user_id))];
+  let people={};
+  if(userIds.length){
+    const {data}=await supabase.from("profiles").select("id,username,display_name").in("id",userIds);
+    (data||[]).forEach(p=>people[p.id]=p);
+  }
+  box.innerHTML="";
+  for(const post of posts){
+    const card=document.createElement("article");card.className="feed-post";
+    const person=post.profiles||{};
+    const postLikes=likes.filter(x=>x.post_id===post.id);
+    const postComments=comments.filter(x=>x.post_id===post.id);
+    const liked=postLikes.some(x=>x.user_id===state.user.id);
+    let media="";
+    if(post.media_url){
+      try{
+        const url=await signedSocialUrl(post.media_url);
+        media=post.media_type==="video"
+          ? '<video class="feed-media" src="'+escapeHtml(url)+'" controls playsinline preload="metadata"></video>'
+          : '<img class="feed-media" src="'+escapeHtml(url)+'" alt="Post shared by '+escapeHtml(profileName(person))+'">';
+      }catch{media='<div class="media-unavailable">Media is unavailable</div>';}
+    }
+    const commentPreview=postComments.slice(0,2).reverse().map(c=>'<p class="comment-line"><b>'+escapeHtml(profileName(people[c.user_id]))+'</b> '+escapeHtml(c.content)+'</p>').join("");
+    card.innerHTML='<header class="feed-post-head"><div class="avatar">'+avatarMarkup(person)+'</div><div class="feed-author"><strong>'+escapeHtml(profileName(person))+'</strong><small>@'+escapeHtml(person.username||"member")+' · '+formatDate(post.created_at)+'</small></div>'+(post.is_reel?'<span class="reel-label">REEL</span>':'')+'</header>'+
+      (media?'<div class="feed-media-wrap">'+media+'</div>':'')+
+      '<div class="feed-post-body">'+(post.caption?'<p class="feed-caption">'+escapeHtml(post.caption)+'</p>':'')+
+      '<div class="feed-actions"><button class="feed-action '+(liked?'liked':'')+'" data-like="'+post.id+'" type="button">'+(liked?'♥':'♡')+' <span>'+postLikes.length+'</span></button><button class="feed-action" data-comment="'+post.id+'" type="button">▢ <span>'+postComments.length+' comments</span></button></div>'+
+      '<div class="comment-preview">'+commentPreview+'</div><form class="comment-form" data-comment-form="'+post.id+'"><input name="content" maxlength="500" placeholder="Add a comment…" required><button type="submit">Post</button></form></div>';
+    box.appendChild(card);
+  }
+}
+function formatDate(value){
+  const date=new Date(value);
+  return date.toLocaleDateString([], {month:"short",day:"numeric"})+" · "+date.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+}
+async function loadStories(){
+  const box=$("story-list");if(!box)return;
+  const {data,error}=await supabase.from("stories")
+    .select("id,user_id,media_url,media_type,created_at,expires_at,profiles!stories_user_id_fkey(id,username,display_name,avatar_url)")
+    .gt("expires_at",new Date().toISOString()).order("created_at",{ascending:true}).limit(60);
+  if(error){box.innerHTML='<p class="empty">Could not load stories.</p>';return;}
+  state.stories=data||[];
+  const own=state.stories.filter(s=>s.user_id===state.user.id);
+  box.innerHTML='<button class="story-item own-story" id="own-story-add" type="button"><span class="story-ring"><span>＋</span></span><small>Your story</small></button>'+
+    state.stories.filter(s=>s.user_id!==state.user.id).map((s)=>'<button class="story-item" data-story="'+s.id+'" type="button"><span class="story-ring"><span class="story-avatar">'+avatarMarkup(s.profiles)+'</span></span><small>'+escapeHtml(profileName(s.profiles))+'</small></button>').join("");
+  $("own-story-add").addEventListener("click",()=>$("story-file").click());
+  box.querySelectorAll("[data-story]").forEach(b=>b.addEventListener("click",()=>viewStory(b.dataset.story)));
+  if(own.length)$("own-story-add").querySelector("small").textContent="Your story · "+own.length;
+}
+async function viewStory(id){
+  const story=state.stories.find(s=>s.id===id);if(!story)return;
+  try{
+    const url=await signedSocialUrl(story.media_url);
+    $("story-viewer-content").innerHTML=story.media_type==="video"
+      ?'<video src="'+escapeHtml(url)+'" controls autoplay playsinline></video>'
+      :'<img src="'+escapeHtml(url)+'" alt="Story">';
+    $("story-viewer").hidden=false;
+  }catch(error){toast("Could not open story: "+error.message);}
+}
+async function publishPost(event){
+  event.preventDefault();
+  const file=$("post-file").files[0],caption=$("post-caption").value.trim(),isReel=$("post-is-reel").checked;
+  if(!file&&!caption){toast("Add a caption or choose a photo/video.");return;}
+  if(isReel&&(!file||!file.type.startsWith("video/"))){toast("A Reel needs a video file.");return;}
+  $("publish-post").disabled=true;
+  try{
+    let media_url=null,media_type=null;
+    if(file){media_url=await uploadSocialFile(file,"posts");media_type=mediaKind(file);}
+    const {error}=await supabase.from("posts").insert({user_id:state.user.id,caption:caption||null,media_url,media_type,visibility:"public",is_reel:isReel});
+    if(error)throw error;
+    $("post-form").reset();$("post-file-name").textContent="Share a moment with your people";
+    toast(isReel?"Your Reel is live!":"Your post is live!");
+    await loadFeed();
+  }catch(error){toast(error.message||"Could not publish this post.");}
+  finally{$("publish-post").disabled=false;}
+}
+async function publishStory(event){
+  const file=event.target.files[0];if(!file)return;
+  try{
+    const media_url=await uploadSocialFile(file,"stories");
+    const {error}=await supabase.from("stories").insert({user_id:state.user.id,media_url,media_type:mediaKind(file),visibility:"public",expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
+    if(error)throw error;
+    toast("Your story is live for 24 hours.");await loadStories();
+  }catch(error){toast(error.message||"Could not publish story.");}
+  finally{event.target.value="";}
+}
+async function togglePostLike(postId,button){
+  const {data:existing,error:findError}=await supabase.from("post_likes").select("post_id").eq("post_id",postId).eq("user_id",state.user.id).maybeSingle();
+  if(findError){toast(findError.message);return;}
+  const result=existing
+    ?await supabase.from("post_likes").delete().eq("post_id",postId).eq("user_id",state.user.id)
+    :await supabase.from("post_likes").insert({post_id:postId,user_id:state.user.id});
+  if(result.error){toast(result.error.message);return;}
+  await loadFeed();
+}
+async function submitComment(event){
+  const form=event.target.closest("[data-comment-form]");if(!form)return;
+  event.preventDefault();
+  const postId=form.dataset.commentForm,content=new FormData(form).get("content")?.toString().trim();
+  if(!content)return;
+  const {error}=await supabase.from("comments").insert({post_id:postId,user_id:state.user.id,content});
+  if(error){toast(error.message);return;}
+  form.reset();await loadFeed();
+}
+
 $("message-form").addEventListener("submit",sendMessage);
 $("user-search").addEventListener("input",e=>searchUsers(e.target.value.trim()));
+$("post-form").addEventListener("submit",publishPost);
+$("post-file").addEventListener("change",e=>$("post-file-name").textContent=e.target.files[0]?.name||"Share a moment with your people");
+$("story-file").addEventListener("change",publishStory);
+$("close-story").addEventListener("click",()=>{$("story-viewer").hidden=true;$("story-viewer-content").innerHTML="";});
+$("feed-list").addEventListener("click",e=>{
+  const like=e.target.closest("[data-like]");if(like)togglePostLike(like.dataset.like,like);
+  const comment=e.target.closest("[data-comment]");if(comment)comment.closest(".feed-post")?.querySelector("input[name=content]")?.focus();
+});
+$("feed-list").addEventListener("submit",submitComment);
+document.querySelectorAll("[data-feed]").forEach(button=>button.addEventListener("click",()=>{
+  state.feedMode=button.dataset.feed;
+  document.querySelectorAll("[data-feed]").forEach(x=>x.classList.toggle("active",x===button));
+  loadFeed();
+}));
 $("new-chat").addEventListener("click",()=>{$("user-search").focus();toast("Search for a username above, then select the person.");});
 $("new-group").addEventListener("click",newGroup);
 $("attachment").addEventListener("change",e=>$("attachment-name").textContent=e.target.files[0]?.name||"");
