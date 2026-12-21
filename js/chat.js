@@ -26,6 +26,8 @@ async function init(){
   $("my-identity").textContent=profile?.username ? "@"+profile.username : state.user.email;
   $("composer-avatar").innerHTML=avatarMarkup(profile);
   await Promise.all([loadConversations(),loadFeed(),loadStories(),loadCreatorSnapshot()]);
+  const requestedUser=new URLSearchParams(location.search).get("user");
+  if(requestedUser) await startConversation([requestedUser],null);
   renderDailyPulse();
   subscribeIncomingCalls();
   subscribeSocialUpdates();
@@ -157,6 +159,7 @@ async function searchUsers(query){
   boxes.forEach(box=>box.querySelectorAll("[data-user]").forEach(button=>button.addEventListener("click",()=>startConversation([button.dataset.user],null))));
 }
 async function startConversation(memberIds,title){
+  if(document.body.dataset.view==="home" && memberIds.length===1){location.href="chat.html?user="+encodeURIComponent(memberIds[0]);return;}
   const ids=[state.user.id,...memberIds.filter(id=>id!==state.user.id)];
   const {data,error}=await supabase.rpc("create_conversation",{p_member_ids:ids,p_title:title||null});
   if(error){toast("Could not create chat: "+error.message);return;}
