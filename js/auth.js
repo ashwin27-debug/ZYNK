@@ -72,7 +72,7 @@ if (registerForm) {
       return;
     }
     if (data.session) {
-      window.location.href = getAppUrl("/pages/home.html");
+      window.location.href = getAppUrl("/pages/chat.html");
     } else {
       showNotice("Account created! Check your email for the confirmation link, then log in.", "success");
       form.reset();
@@ -96,7 +96,7 @@ if (loginForm) {
       showNotice(error.message);
       return;
     }
-    if (data.session) window.location.href = getAppUrl("/pages/home.html");
+    if (data.session) window.location.href = getAppUrl("/pages/chat.html");
   });
 }
 
