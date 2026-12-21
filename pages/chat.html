@@ -29,15 +29,20 @@
       <section class="social-layout">
         <div class="social-primary">
           <section id="stories" class="surface story-panel">
-            <div class="section-heading"><div><h2>Stories</h2><p>Little moments from your people</p></div><span class="section-tag">24 HOURS</span></div>
-            <div class="story-list">
-              <div class="story-item own-story"><div class="story-ring"><span>＋</span></div><small>Your story</small></div>
-              <div class="story-item"><div class="story-ring ring-one"><span>✦</span></div><small>Discover</small></div>
-              <div class="story-item"><div class="story-ring ring-two"><span>☺</span></div><small>Friends</small></div>
-              <div class="story-item"><div class="story-ring ring-three"><span>☀</span></div><small>Moments</small></div>
-              <div class="story-item"><div class="story-ring ring-four"><span>♫</span></div><small>Vibes</small></div>
-            </div>
+            <div class="section-heading"><div><h2>Stories</h2><p>Fresh moments disappear after 24 hours</p></div><label class="story-add-btn">＋ Add story<input id="story-file" type="file" accept="image/*,video/mp4,video/webm" hidden></label></div>
+            <div id="story-list" class="story-list"><p class="empty">Loading stories…</p></div>
           </section>
+          <section id="feed" class="surface feed-panel">
+            <div class="section-heading"><div><h2>Your feed</h2><p>Moments shared by the ZYNK community</p></div><span class="section-tag">LIVE COMMUNITY</span></div>
+            <form id="post-form" class="post-composer">
+              <div class="composer-user"><div class="avatar" id="composer-avatar">Z</div><textarea id="post-caption" maxlength="2200" placeholder="What’s happening in your world?" rows="2"></textarea></div>
+              <div class="post-composer-bottom"><label class="media-pick">＋ Photo / video<input id="post-file" type="file" accept="image/*,video/mp4,video/webm" hidden></label><span id="post-file-name">Share a moment with your people</span><button id="publish-post" class="accent-btn" type="submit">Publish</button></div>
+              <label class="reel-toggle"><input id="post-is-reel" type="checkbox"> Publish this video as a Reel</label>
+            </form>
+            <div class="feed-tabs"><button class="feed-tab active" data-feed="posts" type="button">For you</button><button class="feed-tab" data-feed="reels" type="button">Reels</button></div>
+            <div id="feed-list" class="feed-list"><p class="empty">Loading your feed…</p></div>
+          </section>
+          <div id="story-viewer" class="story-viewer" hidden><button id="close-story" class="story-close" type="button" aria-label="Close story">×</button><div id="story-viewer-content"></div></div>
 
           <section id="discover" class="surface discover-panel">
             <div class="section-heading"><div><h2>Discover ZYNK</h2><p>Find people and start conversations</p></div><span class="sparkle">✧</span></div>
