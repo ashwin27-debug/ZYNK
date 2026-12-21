@@ -1,25 +1,97 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ZYNK — Account</title>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10101b"><title>ZYNK — Home</title>
   <link rel="icon" type="image/svg+xml" href="../assets/images/zynk-logo.svg">
-  <link rel="stylesheet" href="../css/auth.css">
+  <link rel="stylesheet" href="../css/chat.css">
 </head>
-<body data-protected="true">
-  <header class="home-bar">
-    <a class="brand" href="../index.html" aria-label="ZYNK home"><img class="brand-logo" src="../assets/images/zynk-logo.svg" alt="ZYNK"></a>
-    <a class="button primary" href="chat.html">Open messages</a>
-    <button id="logout-button" class="button secondary" type="button">Log out</button>
-  </header>
-  <main class="home-content">
-    <p class="eyebrow">AUTHENTICATION COMPLETE</p>
-    <h1>Welcome to ZYNK!</h1>
-    <p class="muted">You are signed in as <strong id="user-email">checking session...</strong></p>
-    <p class="muted">Your account is ready. Open Messages to start a private or group conversation.</p>
-    <div id="notice" class="notice" role="status" aria-live="polite"></div>
-  </main>
-  <script type="module" src="../js/auth.js"></script>
-</body>
-</html>
+<body data-view="home">
+  <div class="social-shell">
+    <aside class="social-rail">
+      <a class="rail-brand" href="../index.html"><img src="../assets/images/zynk-logo.svg" alt="ZYNK logo"><span>ZYNK</span></a>
+      <nav class="rail-nav" aria-label="Main navigation">
+        <a class="rail-link active" href="home.html"><span>⌂</span><b>Home</b></a>
+        <a class="rail-link" href="chat.html"><span>✉</span><b>Messages</b></a>
+        <a class="rail-link" href="#discover"><span>⌕</span><b>Explore</b></a>
+        <a class="rail-link" href="#stories"><span>◉</span><b>Stories</b></a>
+        <a class="rail-link" href="#notifications"><span>♡</span><b>Notifications</b></a>
+        <a class="rail-link" href="#feed"><span>＋</span><b>Create post</b></a>
+        <a class="rail-link" href="home.html"><span>◎</span><b>My account</b></a>
+      </nav>
+      <div class="rail-bottom"><button id="logout" class="rail-logout" type="button">↪ <b>Log out</b></button></div>
+    </aside>
+
+    <main class="social-content">
+      <header class="social-header">
+        <div><div class="social-kicker">YOUR COMMUNITY, YOUR SPACE</div><h1>Good to see you <span>✨</span></h1></div>
+        <div class="header-actions"><label class="global-search">⌕ <input id="user-search" type="search" placeholder="Find people by username…" autocomplete="off" aria-label="Find people"></label><a class="header-avatar" href="home.html" title="My account">Z</a></div>
+      </header>
+      <section class="social-layout">
+        <div class="social-primary">
+          <section id="stories" class="surface story-panel">
+            <div class="section-heading"><div><h2>Stories</h2><p>Fresh moments disappear after 24 hours</p></div><label class="story-add-btn">＋ Add story<input id="story-file" type="file" accept="image/*,video/mp4,video/webm" hidden></label></div>
+            <div id="story-list" class="story-list"><p class="empty">Loading stories…</p></div>
+          </section>
+          <section id="instagram-picks" class="surface instagram-picks">
+            <div class="section-heading"><div><h2>Featured from Instagram</h2><p>Public posts shared from Instagram · Opens on Instagram</p></div><span class="section-tag">COMMUNITY PICKS</span></div>
+            <div class="instagram-embed-grid">
+              <article class="instagram-embed-card"><div class="instagram-embed-title">Featured Reel 01</div><iframe src="https://www.instagram.com/reel/DhJpgV0x9tl/embed/" title="Instagram Reel DhJpgV0x9tl" loading="lazy" allowfullscreen></iframe><a href="https://www.instagram.com/reel/DhJpgV0x9tl/" target="_blank" rel="noopener noreferrer">View on Instagram ↗</a></article>
+              <article class="instagram-embed-card"><div class="instagram-embed-title">Featured Reel 02</div><iframe src="https://www.instagram.com/reel/DhIJPBBBIo8/embed/" title="Instagram Reel DhIJPBBBIo8" loading="lazy" allowfullscreen></iframe><a href="https://www.instagram.com/reel/DhIJPBBBIo8/" target="_blank" rel="noopener noreferrer">View on Instagram ↗</a></article>
+              <article class="instagram-embed-card"><div class="instagram-embed-title">Featured Instagram Post</div><iframe src="https://www.instagram.com/p/DhKM_rFTX-E/embed/" title="Instagram Post DhKM_rFTX-E" loading="lazy" allowfullscreen></iframe><a href="https://www.instagram.com/p/DhKM_rFTX-E/" target="_blank" rel="noopener noreferrer">View on Instagram ↗</a></article>
+              <article class="instagram-embed-card"><div class="instagram-embed-title">Featured Reel 03</div><iframe src="https://www.instagram.com/reel/DhFiZnZyCnu/embed/" title="Instagram Reel DhFiZnZyCnu" loading="lazy" allowfullscreen></iframe><a href="https://www.instagram.com/reel/DhFiZnZyCnu/" target="_blank" rel="noopener noreferrer">View on Instagram ↗</a></article>
+            </div>
+          </section>
+          <section id="feed" class="surface feed-panel">
+            <div class="section-heading"><div><h2>Your feed</h2><p>Moments shared by the ZYNK community</p></div><span class="section-tag">LIVE COMMUNITY</span></div>
+            <form id="post-form" class="post-composer">
+              <div class="composer-user"><div class="avatar" id="composer-avatar">Z</div><textarea id="post-caption" maxlength="2200" placeholder="What’s happening in your world?" rows="2"></textarea></div>
+              <div class="post-composer-bottom"><label class="media-pick">＋ Photo / video<input id="post-file" type="file" accept="image/*,video/mp4,video/webm" hidden></label><span id="post-file-name">Share a moment with your people</span><button id="publish-post" class="accent-btn" type="submit">Publish</button></div>
+              <label class="reel-toggle"><input id="post-is-reel" type="checkbox"> Publish this video as a Reel</label>
+            </form>
+            <div class="feed-tabs"><button class="feed-tab active" data-feed="posts" type="button">For you</button><button class="feed-tab" data-feed="reels" type="button">Reels</button><button class="feed-tab" data-feed="saved" type="button">Vault</button></div>
+            <div id="feed-list" class="feed-list"><p class="empty">Loading your feed…</p></div>
+          </section>
+          <div id="story-viewer" class="story-viewer" hidden><button id="close-story" class="story-close" type="button" aria-label="Close story">×</button><div id="story-viewer-content"></div></div>
+
+          <section id="discover" class="surface discover-panel">
+            <div class="section-heading"><div><h2>Discover ZYNK</h2><p>Find people and start conversations</p></div><span class="sparkle">✧</span></div>
+            <div id="user-results" class="user-results"><p class="empty">Search for a username above to discover people.</p></div>
+            <div class="discover-hint"><span>✦</span><div><strong>Your next connection could be one search away.</strong><small>Search by username to open a private conversation.</small></div></div>
+          </section>
+
+          <section class="surface messaging-panel">
+            <div class="section-heading message-heading"><div><h2>Your messages</h2><p>Private chats, group conversations and calls</p></div><div class="message-actions"><button id="new-chat" class="accent-btn" type="button">＋ New chat</button><button id="new-group" class="soft-btn" type="button">＋ Group</button></div></div>
+            <div class="chat-workspace">
+              <aside class="conversation-sidebar"><div class="list-heading">RECENT CONVERSATIONS</div><div id="conversation-list" class="conversation-list"><p class="empty">Loading conversations…</p></div></aside>
+              <section class="chat-main">
+                <header class="chat-topbar">
+                  <div class="peer-info"><div id="peer-avatar" class="avatar">Z</div><div><strong id="peer-name">Your messages</strong><small id="peer-status">Choose a conversation to start</small></div></div>
+                  <div class="call-actions"><button id="audio-call" class="icon-btn" type="button" disabled title="Start audio call" aria-label="Start audio call">☎</button><button id="video-call" class="icon-btn" type="button" disabled title="Start video call" aria-label="Start video call">▣</button></div>
+                </header>
+                <section id="messages" class="messages"><div class="welcome"><div class="welcome-mark">Z.</div><h1>Stay close.</h1><p>Choose a conversation or find someone new.</p></div></section>
+                <div id="typing" class="typing" aria-live="polite"></div>
+                <form id="message-form" class="composer">
+                  <label class="attach-btn" title="Attach image, video or file">＋<input id="attachment" type="file" accept="image/*,video/mp4,video/webm,.pdf" hidden></label>
+                  <input id="message-input" type="text" placeholder="Write a message…" maxlength="10000" autocomplete="off" disabled aria-label="Message">
+                  <button id="send-button" class="send-btn" type="submit" disabled>Send</button>
+                </form>
+                <div id="attachment-name" class="attachment-name"></div>
+              </section>
+            </div>
+          </section>
+        </div>
+        <aside class="social-aside">
+          <section class="surface profile-card"><div class="profile-cover"></div><div class="profile-avatar">Z</div><div class="profile-card-content"><strong id="my-identity">Your ZYNK account</strong><small>Welcome to your community</small><a href="home.html">View account settings ↗</a></div></section>
+          <section class="surface creator-card"><div class="section-heading"><h2>Creator snapshot</h2><span class="section-tag">YOUR ACTIVITY</span></div><div class="creator-stats"><div><strong id="stat-posts">—</strong><small>Posts</small></div><div><strong id="stat-followers">—</strong><small>Followers</small></div><div><strong id="stat-likes">—</strong><small>Likes</small></div></div><a href="home.html">Manage your profile ↗</a></section>
+          <section class="surface pulse-card"><span class="pulse-eyebrow">✦ THE DAILY PULSE</span><h3 id="pulse-question">A little inspiration for today</h3><p>Share your answer with the ZYNK community.</p><button id="pulse-create" class="pulse-button" type="button">Answer this prompt ↗</button></section>
+          <section id="notifications" class="surface side-info"><div class="section-heading"><h2>Stay in the loop</h2><span>♡</span></div><p>Your conversations, new connections and community activity live here.</p><div class="info-line"><span class="info-dot"></span> Your ZYNK space is ready</div></section>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <div id="call-modal" class="call-modal" hidden><div class="call-card"><div class="call-label" id="call-label">ZYNK CALL</div><h2 id="call-title">Calling…</h2><p id="call-subtitle">Connecting securely peer-to-peer</p><div class="video-stage"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay muted playsinline></video></div><div class="call-controls"><button id="accept-call" class="accent-btn" type="button" hidden>Accept</button><button id="mute-call" class="soft-btn" type="button">Mute mic</button><button id="camera-call" class="soft-btn" type="button">Camera off</button><button id="end-call" class="end-btn" type="button">End call</button></div></div></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="../js/chat.js"></script>
+</body></html>
