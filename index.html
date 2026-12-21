@@ -3,21 +3,79 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#10101b">
-  <title>ZYNK — Connect your world</title>
+  <meta name="theme-color" content="#0b0b14">
+  <meta name="description" content="ZYNK is your space to share moments, discover people, save inspiration and stay connected.">
+  <title>ZYNK — Your world, in sync</title>
   <link rel="icon" type="image/svg+xml" href="assets/images/zynk-logo.svg">
-  <link rel="stylesheet" href="css/auth.css">
+  <link rel="stylesheet" href="css/landing.css">
 </head>
-<body class="landing-page">
-  <main class="landing-card">
-    <a class="brand" href="index.html" aria-label="ZYNK home"><img class="brand-logo" src="assets/images/zynk-logo.svg" alt="ZYNK"></a>
-    <p class="eyebrow">YOUR PEOPLE. YOUR MOMENTS.</p>
-    <h1>Make connections<br><span>that matter.</span></h1>
-    <p class="muted">Share moments, discover people and stay connected with ZYNK.</p>
-    <div class="button-stack">
-      <a class="button primary" href="pages/register.html">Create your account</a>
-      <a class="button secondary" href="pages/login.html">Log in</a>
-    </div>
-  </main>
+<body>
+  <div class="landing-wrap">
+    <header class="landing-nav">
+      <a class="landing-brand" href="index.html"><img src="assets/images/zynk-logo.svg" alt=""><span>ZYNK</span></a>
+      <nav class="landing-nav-links" aria-label="Main navigation">
+        <a href="#features">Explore features</a>
+        <a href="#difference">The ZYNK difference</a>
+        <a href="pages/login.html">Log in</a>
+        <a class="nav-cta" href="pages/register.html">Join ZYNK ↗</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow">✦ A SOCIAL SPACE THAT FEELS YOURS</span>
+          <h1>Your world.<br><span>Your people.</span><br>In sync.</h1>
+          <p>Share the moments that matter, discover new perspectives and keep your conversations flowing — all in one thoughtfully designed space.</p>
+          <div class="hero-actions">
+            <a class="hero-cta" href="pages/register.html">Create your ZYNK account ↗</a>
+            <a class="hero-secondary" href="pages/login.html">I already have an account</a>
+          </div>
+          <div class="hero-note">A fresh social experience, built around real connections.</div>
+        </div>
+        <div class="hero-visual" aria-label="Preview of the ZYNK social platform">
+          <div class="glow-orb"></div>
+          <div class="mock-window">
+            <div class="mock-top"><span class="mock-logo">ZYNK ✦</span><span class="mock-dots"><i></i><i></i><i></i></span></div>
+            <div class="mock-stories">
+              <div class="mock-story"><div class="mock-ring"><span>＋</span></div><small>Your story</small></div>
+              <div class="mock-story"><div class="mock-ring"><span>A</span></div><small>Alex</small></div>
+              <div class="mock-story"><div class="mock-ring"><span>M</span></div><small>Maya</small></div>
+              <div class="mock-story"><div class="mock-ring"><span>J</span></div><small>Jordan</small></div>
+              <div class="mock-story"><div class="mock-ring"><span>K</span></div><small>Kai</small></div>
+            </div>
+            <div class="mock-post">
+              <div class="mock-author"><span class="mock-avatar">Z</span><span><strong>Community moments</strong><br><small style="color:#aaa8bd">A little inspiration today</small></span></div>
+              <div class="mock-photo"></div>
+              <div class="mock-actions"><span>♡ Like</span><span>▢ Comment</span><span>◇ Save to Vault</span></div>
+            </div>
+          </div>
+          <div class="floating-pill"><strong>✦ Your Daily Pulse</strong>A new prompt, every day</div>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="section-head">
+          <span class="eyebrow">MADE FOR YOUR EVERYDAY</span>
+          <h2>More than a place to scroll.</h2>
+          <p>Everything you need to share, connect and create — with a few thoughtful extras that make ZYNK different.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card"><span class="feature-icon">◉</span><h3>Stories & moments</h3><p>Share quick photo and video updates with your community.</p></article>
+          <article class="feature-card"><span class="feature-icon">▣</span><h3>Posts & Reels</h3><p>Publish your ideas, photos and short videos in a lively feed.</p></article>
+          <article class="feature-card"><span class="feature-icon">⌕</span><h3>Discover people</h3><p>Find people by username and start a conversation.</p></article>
+          <article class="feature-card"><span class="feature-icon">✉</span><h3>Private messaging</h3><p>Keep up with friends through direct and group conversations.</p></article>
+          <article class="feature-card"><span class="feature-icon">◇</span><h3>Your ZYNK Vault</h3><p>Save posts you want to revisit in your own private collection.</p></article>
+          <article class="feature-card"><span class="feature-icon">✦</span><h3>Daily Pulse</h3><p>Get a fresh daily prompt and share a thought with the community.</p></article>
+        </div>
+      </section>
+
+      <section id="difference" class="unique-strip">
+        <div><h2>A little more you.<br>A little less noise.</h2><p>ZYNK brings your social world together with a personal Vault for saved inspiration, a Daily Pulse to spark conversations and a simple creator snapshot to track your activity.</p></div>
+        <div class="unique-points"><span>✦ Daily community prompts</span><span>◇ Private saved-post Vault</span><span>↗ Personal activity snapshot</span><span>♡ Stories, posts and chat</span></div>
+      </section>
+    </main>
+    <footer class="landing-footer"><span>© 2026 ZYNK. Your world, in sync.</span><span>Built for meaningful connections.</span></footer>
+  </div>
 </body>
 </html>
