@@ -130,7 +130,7 @@ async function sendMessage(event){
   finally{$("send-button").disabled=false;input.focus();}
 }
 async function searchUsers(query){
-  const boxes=[$("search-results"),$("user-results")].filter(Boolean);
+  const boxes=[$("search-results")||$("user-results")].filter(Boolean);
   const term=String(query||"").trim().replace(/^@/,"").replace(/[,%()]/g,"").slice(0,40);
   const show=(html)=>boxes.forEach(box=>{box.innerHTML=html;box.hidden=!term;});
   if(term.length<2){
