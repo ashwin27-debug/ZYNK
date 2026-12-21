@@ -1,7 +1,7 @@
 import { supabase } from "./supabase.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false, feedMode:"posts", stories:[], savedPostIds:[] };
+const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false, feedMode:"posts", stories:[], savedPostIds:[] };\nlet userSearchTimer;
 const toast = (message) => { const el=$("toast"); el.textContent=message; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),3200); };
 const initials = (name="Z") => name.trim().slice(0,1).toUpperCase() || "Z";
 const escapeHtml = (value="") => String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -128,24 +128,33 @@ async function sendMessage(event){
   finally{$("send-button").disabled=false;input.focus();}
 }
 async function searchUsers(query){
-  const box=$("user-results");
-  const term=String(query||"").trim().replace(/[^\\p{L}\\p{N}_.\\-\\s]/gu,"").slice(0,40);
+  const boxes=[$("search-results"),$("user-results")].filter(Boolean);
+  const term=String(query||"").trim().replace(/^@/,"").replace(/[,%()]/g,"").slice(0,40);
+  const show=(html)=>boxes.forEach(box=>{box.innerHTML=html;box.hidden=!term;});
   if(term.length<2){
-    box.innerHTML='<p class="empty">Type at least 2 characters to find people.</p>';
+    show('<p class="search-empty">Type at least 2 letters to find people.</p>');
     return;
   }
-  box.innerHTML='<p class="empty">Searching ZYNK accounts…</p>';
+  show('<p class="search-empty">Searching ZYNK accounts…</p>');
   const pattern="%"+term+"%";
   const {data,error}=await supabase.from("profiles")
     .select("id,username,display_name,avatar_url")
     .neq("id",state.user.id)
     .or("username.ilike."+pattern+",display_name.ilike."+pattern)
     .order("username",{ascending:true})
-    .limit(12);
-  if(error){box.innerHTML='<p class="empty">Could not search accounts. Please try again.</p>';toast(error.message);return;}
-  if(!data?.length){box.innerHTML='<p class="empty">No accounts found. Check the spelling and try again.</p>';return;}
-  box.innerHTML=data.map(p=>'<div class="user-result-card"><div class="user-result-person"><div class="avatar">'+avatarMarkup(p)+'</div><div class="user-result-copy"><strong>'+escapeHtml(profileName(p))+'</strong><small>@'+escapeHtml(p.username||"member")+'</small></div></div><button class="user-message-btn" type="button" data-user="'+escapeHtml(p.id)+'">Message</button></div>').join("");
-  box.querySelectorAll("[data-user]").forEach(b=>b.addEventListener("click",()=>startConversation([b.dataset.user],null)));
+    .limit(15);
+  if(error){
+    show('<p class="search-empty">Search is temporarily unavailable. Please try again.</p>');
+    toast("Account search failed: "+error.message);
+    return;
+  }
+  if(!data?.length){
+    show('<p class="search-empty">No matching accounts yet. Check the spelling or try their exact @username.</p>');
+    return;
+  }
+  const html=data.map(p=>'<article class="user-result-card"><div class="user-result-person"><div class="avatar">'+avatarMarkup(p)+'</div><div class="user-result-copy"><strong>'+escapeHtml(profileName(p))+'</strong><small>@'+escapeHtml(p.username||"username-not-set")+'</small></div></div><div class="search-result-actions"><a class="user-profile-btn" href="profile.html?id='+encodeURIComponent(p.id)+'">Profile</a><button class="user-message-btn" type="button" data-user="'+escapeHtml(p.id)+'">Message</button></div></article>').join("");
+  show(html);
+  boxes.forEach(box=>box.querySelectorAll("[data-user]").forEach(button=>button.addEventListener("click",()=>startConversation([button.dataset.user],null))));
 }
 async function startConversation(memberIds,title){
   const ids=[state.user.id,...memberIds.filter(id=>id!==state.user.id)];
@@ -460,7 +469,7 @@ async function submitComment(event){
 }
 
 $("message-form").addEventListener("submit",sendMessage);
-$("user-search").addEventListener("input",e=>searchUsers(e.target.value.trim()));
+$("user-search").addEventListener("input",e=>{clearTimeout(userSearchTimer);const value=e.target.value;userSearchTimer=setTimeout(()=>searchUsers(value),250);});\n$("user-search").addEventListener("keydown",e=>{if(e.key==="Escape"){$("user-search").value="";searchUsers("");}});\ndocument.addEventListener("click",e=>{if(!e.target.closest(".header-actions")&&!e.target.closest("#search-results")){const results=$("search-results");if(results)results.hidden=true;}});
 $("post-form").addEventListener("submit",publishPost);
 $("post-file").addEventListener("change",e=>$("post-file-name").textContent=e.target.files[0]?.name||"Share a moment with your people");
 $("story-file").addEventListener("change",publishStory);
