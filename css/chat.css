@@ -279,7 +279,7 @@ body{background:#fafafa;color:#262626}
 .profile-edit-form{display:grid;gap:13px;padding:20px;border:1px solid #dbdbdb;border-radius:14px;background:#fff}
 .profile-edit-form[hidden]{display:none}
 .profile-edit-form label{display:grid;gap:6px;color:#262626;font-size:12px;font-weight:700}
-.profile-edit-form input,.profile-edit-form textarea{width:100%;padding:11px 12px;border:1px solid #dbdbdb;border-radius:8px;background:#fafafa;color:#262626;font:13px inherit}
+.profile-edit-form input,.profile-edit-form textarea{width:100%;padding:11px 12px;border:1px solid #dbdbdb;border-radius:8px;background:#fafafa;color:#262626;font:inherit;font-size:13px}
 .profile-edit-form textarea{min-height:85px;resize:vertical}
 .profile-edit-actions{display:flex;justify-content:flex-end;gap:8px}
 .profile-status{min-height:18px;color:#737373;font-size:12px}
