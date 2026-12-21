@@ -1,7 +1,7 @@
 import { supabase } from "./supabase.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false, feedMode:"posts", stories:[] };
+const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false, feedMode:"posts", stories:[], savedPostIds:[] };
 const toast = (message) => { const el=$("toast"); el.textContent=message; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),3200); };
 const initials = (name="Z") => name.trim().slice(0,1).toUpperCase() || "Z";
 const escapeHtml = (value="") => String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -25,7 +25,8 @@ async function init(){
   state.profile=profile;
   $("my-identity").textContent=profile?.username ? "@"+profile.username : state.user.email;
   $("composer-avatar").innerHTML=avatarMarkup(profile);
-  await Promise.all([loadConversations(),loadFeed(),loadStories()]);
+  await Promise.all([loadConversations(),loadFeed(),loadStories(),loadCreatorSnapshot()]);
+  renderDailyPulse();
   subscribeIncomingCalls();
   subscribeSocialUpdates();
 }
@@ -294,10 +295,20 @@ async function loadFeed(){
   const box=$("feed-list");
   if(!box)return;
   box.innerHTML='<p class="empty">Loading community posts…</p>';
+  const {data:saves,error:saveError}=await supabase.from("post_saves").select("post_id").eq("user_id",state.user.id);
+  if(saveError){box.innerHTML='<p class="empty">Could not load your Vault: '+escapeHtml(saveError.message)+'</p>';return;}
+  state.savedPostIds=(saves||[]).map(x=>x.post_id);
   let query=supabase.from("posts")
     .select("id,user_id,caption,media_url,media_type,is_reel,created_at,profiles!posts_user_id_fkey(id,username,display_name,avatar_url)")
     .order("created_at",{ascending:false}).limit(40);
-  query=query.eq("is_reel",state.feedMode==="reels");
+  if(state.feedMode==="saved"){
+    if(!state.savedPostIds.length){
+      box.innerHTML='<div class="feed-empty"><span>✧</span><strong>Your Vault is ready</strong><small>Save posts you love and find them here anytime.</small></div>';return;
+    }
+    query=query.in("id",state.savedPostIds);
+  }else{
+    query=query.eq("is_reel",state.feedMode==="reels");
+  }
   const {data:posts,error}=await query;
   if(error){box.innerHTML='<p class="empty">Could not load posts: '+escapeHtml(error.message)+'</p>';return;}
   if(!posts?.length){box.innerHTML='<div class="feed-empty"><span>✧</span><strong>'+ (state.feedMode==="reels"?"No reels yet":"Your feed is waiting for its first post")+'</strong><small>Share a photo or video to get the community started.</small></div>';return;}
@@ -333,12 +344,48 @@ async function loadFeed(){
     card.innerHTML='<header class="feed-post-head"><div class="avatar">'+avatarMarkup(person)+'</div><div class="feed-author"><strong>'+escapeHtml(profileName(person))+'</strong><small>@'+escapeHtml(person.username||"member")+' · '+formatDate(post.created_at)+'</small></div>'+(post.is_reel?'<span class="reel-label">REEL</span>':'')+'</header>'+
       (media?'<div class="feed-media-wrap">'+media+'</div>':'')+
       '<div class="feed-post-body">'+(post.caption?'<p class="feed-caption">'+escapeHtml(post.caption)+'</p>':'')+
-      '<div class="feed-actions"><button class="feed-action '+(liked?'liked':'')+'" data-like="'+post.id+'" type="button">'+(liked?'♥':'♡')+' <span>'+postLikes.length+'</span></button><button class="feed-action" data-comment="'+post.id+'" type="button">▢ <span>'+postComments.length+' comments</span></button></div>'+
+      '<div class="feed-actions"><button class="feed-action '+(liked?'liked':'')+'" data-like="'+post.id+'" type="button">'+(liked?'♥':'♡')+' <span>'+postLikes.length+'</span></button><button class="feed-action" data-comment="'+post.id+'" type="button">▢ <span>'+postComments.length+' comments</span></button><button class="feed-action vault-action '+(state.savedPostIds.includes(post.id)?'saved':'')+'" data-save="'+post.id+'" type="button">'+(state.savedPostIds.includes(post.id)?'◆ Saved':'◇ Save')+'</button></div>'+
       '<div class="comment-preview">'+commentPreview+'</div><form class="comment-form" data-comment-form="'+post.id+'"><input name="content" maxlength="500" placeholder="Add a comment…" required><button type="submit">Post</button></form></div>';
     box.appendChild(card);
   }
 }
-function formatDate(value){
+
+async function toggleSavePost(postId){
+  const saved=state.savedPostIds.includes(postId);
+  const result=saved
+    ?await supabase.from("post_saves").delete().eq("user_id",state.user.id).eq("post_id",postId)
+    :await supabase.from("post_saves").insert({user_id:state.user.id,post_id:postId});
+  if(result.error){toast(result.error.message);return;}
+  toast(saved?"Removed from your Vault.":"Saved to your Vault.");
+  await loadFeed();
+}
+async function loadCreatorSnapshot(){
+  const [posts,follows]=await Promise.all([
+    supabase.from("posts").select("id",{count:"exact",head:true}).eq("user_id",state.user.id),
+    supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",state.user.id).eq("status","accepted")
+  ]);
+  $("stat-posts").textContent=posts.count??"0";
+  $("stat-followers").textContent=follows.count??"0";
+  const {data:ownPosts}=await supabase.from("posts").select("id").eq("user_id",state.user.id).limit(500);
+  const ids=(ownPosts||[]).map(p=>p.id);
+  if(!ids.length){$("stat-likes").textContent="0";return;}
+  const likes=await supabase.from("post_likes").select("post_id",{count:"exact",head:true}).in("post_id",ids);
+  $("stat-likes").textContent=likes.count??"0";
+}
+function renderDailyPulse(){
+  const prompts=[
+    "What is one small win you had today?",
+    "What skill would you love to learn next?",
+    "Share a place that makes you feel inspired.",
+    "What is one idea you wish more people explored?",
+    "What song, book or film changed your perspective?",
+    "What are you curious about this week?",
+    "Describe today in three words."
+  ];
+  const day=Math.floor(Date.now()/86400000);
+  $("pulse-question").textContent=prompts[day%prompts.length];
+}
+\nfunction formatDate(value){
   const date=new Date(value);
   return date.toLocaleDateString([], {month:"short",day:"numeric"})+" · "+date.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
 }
@@ -420,6 +467,7 @@ $("story-file").addEventListener("change",publishStory);
 $("close-story").addEventListener("click",()=>{$("story-viewer").hidden=true;$("story-viewer-content").innerHTML="";});
 $("feed-list").addEventListener("click",e=>{
   const like=e.target.closest("[data-like]");if(like)togglePostLike(like.dataset.like,like);
+  const save=e.target.closest("[data-save]");if(save)toggleSavePost(save.dataset.save);
   const comment=e.target.closest("[data-comment]");if(comment)comment.closest(".feed-post")?.querySelector("input[name=content]")?.focus();
 });
 $("feed-list").addEventListener("submit",submitComment);
@@ -430,6 +478,11 @@ document.querySelectorAll("[data-feed]").forEach(button=>button.addEventListener
 }));
 $("new-chat").addEventListener("click",()=>{$("user-search").focus();toast("Search for a username above, then select the person.");});
 $("new-group").addEventListener("click",newGroup);
+$("pulse-create").addEventListener("click",()=>{
+  $("post-caption").value=$("pulse-question").textContent+"\\n";
+  $("post-caption").focus();
+  $("post-form").scrollIntoView({behavior:"smooth",block:"center"});
+});
 $("attachment").addEventListener("change",e=>$("attachment-name").textContent=e.target.files[0]?.name||"");
 $("logout").addEventListener("click",async()=>{await supabase.auth.signOut();location.href="./login.html";});
 $("audio-call").addEventListener("click",()=>startCall("audio"));
