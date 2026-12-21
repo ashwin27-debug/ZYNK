@@ -39,7 +39,7 @@
               <div class="post-composer-bottom"><label class="media-pick">＋ Photo / video<input id="post-file" type="file" accept="image/*,video/mp4,video/webm" hidden></label><span id="post-file-name">Share a moment with your people</span><button id="publish-post" class="accent-btn" type="submit">Publish</button></div>
               <label class="reel-toggle"><input id="post-is-reel" type="checkbox"> Publish this video as a Reel</label>
             </form>
-            <div class="feed-tabs"><button class="feed-tab active" data-feed="posts" type="button">For you</button><button class="feed-tab" data-feed="reels" type="button">Reels</button></div>
+            <div class="feed-tabs"><button class="feed-tab active" data-feed="posts" type="button">For you</button><button class="feed-tab" data-feed="reels" type="button">Reels</button><button class="feed-tab" data-feed="saved" type="button">Vault</button></div>
             <div id="feed-list" class="feed-list"><p class="empty">Loading your feed…</p></div>
           </section>
           <div id="story-viewer" class="story-viewer" hidden><button id="close-story" class="story-close" type="button" aria-label="Close story">×</button><div id="story-viewer-content"></div></div>
@@ -73,8 +73,9 @@
         </div>
         <aside class="social-aside">
           <section class="surface profile-card"><div class="profile-cover"></div><div class="profile-avatar">Z</div><div class="profile-card-content"><strong id="my-identity">Your ZYNK account</strong><small>Welcome to your community</small><a href="home.html">View account settings ↗</a></div></section>
-          <section id="notifications" class="surface side-info"><div class="section-heading"><h2>Stay in the loop</h2><span>♡</span></div><p>New messages and call invitations will appear in your conversations.</p><div class="info-line"><span class="info-dot"></span> Your inbox is ready</div></section>
-          <section id="create" class="surface side-info community-note"><span class="note-icon">✧</span><h3>Make it yours.</h3><p>Share moments, find your people and keep your conversations close.</p></section>
+          <section class="surface creator-card"><div class="section-heading"><h2>Creator snapshot</h2><span class="section-tag">YOUR ACTIVITY</span></div><div class="creator-stats"><div><strong id="stat-posts">—</strong><small>Posts</small></div><div><strong id="stat-followers">—</strong><small>Followers</small></div><div><strong id="stat-likes">—</strong><small>Likes</small></div></div><a href="home.html">Manage your profile ↗</a></section>
+          <section class="surface pulse-card"><span class="pulse-eyebrow">✦ THE DAILY PULSE</span><h3 id="pulse-question">A little inspiration for today</h3><p>Share your answer with the ZYNK community.</p><button id="pulse-create" class="pulse-button" type="button">Answer this prompt ↗</button></section>
+          <section id="notifications" class="surface side-info"><div class="section-heading"><h2>Stay in the loop</h2><span>♡</span></div><p>Your conversations, new connections and community activity live here.</p><div class="info-line"><span class="info-dot"></span> Your ZYNK space is ready</div></section>
         </aside>
       </section>
     </main>
