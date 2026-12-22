@@ -67,9 +67,3 @@ button:disabled { opacity: .6; cursor: wait; }
 
 .brand-logo { display:block; width:64px; height:64px; object-fit:contain; border-radius:16px; }
 @media (max-width:480px) { .brand-logo { width:56px; height:56px; } }
-
-.auth-divider{display:flex;align-items:center;gap:12px;margin:20px 0;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:1.5px}
-.auth-divider::before,.auth-divider::after{content:"";height:1px;flex:1;background:var(--border)}
-.google-button{width:100%;color:#222;background:#fff;border:1px solid #dadce0;border-radius:11px;font-size:14px;font-weight:700}
-.google-button:hover{background:#f4f4f4;transform:translateY(-1px)}
-.google-button:disabled{opacity:.65;cursor:wait}
