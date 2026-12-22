@@ -21,7 +21,17 @@
     <label>Display name<input id="edit-display-name" maxlength="60" placeholder="Your name"></label>
     <label>Username<input id="edit-username" maxlength="30" placeholder="your_username"></label>
     <label>Bio<textarea id="edit-bio" maxlength="160" placeholder="Tell people a little about yourself"></textarea></label>
-    <label>Profile photo URL<input id="edit-avatar-url" type="url" placeholder="https://…"></label>
+    <div class="avatar-editor">
+      <label for="edit-avatar-file">Profile photo</label>
+      <div class="avatar-upload-row">
+        <div id="avatar-preview" class="avatar-preview" aria-label="Profile photo preview">Z</div>
+        <div class="avatar-upload-controls">
+          <input id="edit-avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+          <small>JPG, PNG, WEBP or GIF · up to 5 MB</small>
+          <button id="remove-avatar" class="profile-action" type="button">Remove photo</button>
+        </div>
+      </div>
+    </div>
     <div id="profile-status" class="profile-status" role="status"></div>
     <div class="profile-edit-actions"><button id="cancel-profile-edit" class="profile-action" type="button">Cancel</button><button class="profile-action" type="submit">Save changes</button></div>
   </form>
