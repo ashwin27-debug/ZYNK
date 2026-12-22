@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#fff8fc">
+  <title>Welcome to ZYNK</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/images/zynk-logo.svg">
+  <link rel="stylesheet" href="../css/auth.css">
+  <style>
+    body { color-scheme: light; --text:#26212b; --muted:#756b78; --border:rgba(45,25,45,.1); background:radial-gradient(ellipse at 12% 12%,rgba(250,126,30,.16),transparent 34%),radial-gradient(ellipse at 88% 82%,rgba(214,41,118,.16),transparent 36%),#fff8fc; color:var(--text); }
+    .welcome-card { position:relative; overflow:hidden; width:min(100%,570px); padding:clamp(30px,7vw,58px); text-align:center; border:1px solid rgba(214,41,118,.12); border-radius:30px; background:rgba(255,255,255,.92); box-shadow:0 28px 90px rgba(104,42,83,.13); }
+    .welcome-card:before { content:""; position:absolute; width:220px;height:220px;right:-100px;top:-110px;border-radius:50%;background:linear-gradient(135deg,#feda75,#fa7e1e,#d62976,#962fbf);opacity:.12; }
+    .welcome-logo { width:76px;height:76px;object-fit:contain;margin:0 auto 20px; }
+    .success-mark { display:grid;place-items:center;width:68px;height:68px;margin:0 auto 22px;border-radius:50%;color:white;font-size:32px;font-weight:800;background:linear-gradient(135deg,#fa7e1e,#d62976,#962fbf);box-shadow:0 10px 26px rgba(214,41,118,.24); }
+    .welcome-kicker { margin:0 0 10px;color:#c13584;font-size:11px;font-weight:800;letter-spacing:2.4px; }
+    .welcome-card h1 { font-size:clamp(36px,7vw,54px);letter-spacing:-2px; }
+    .welcome-card h1 span { background:linear-gradient(100deg,#fa7e1e,#d62976,#962fbf);-webkit-background-clip:text;background-clip:text;color:transparent; }
+    .welcome-copy { max-width:410px;margin:14px auto 0;color:#756b78;line-height:1.75; }
+    .welcome-actions { display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:30px; }
+    .welcome-actions .button { min-width:175px; }
+    .welcome-note { margin:24px 0 0;color:#9b929d;font-size:12px;line-height:1.6; }
+    .welcome-card .secondary { color:#514653;background:#fff;border:1px solid #eadfe8; }
+    @media(max-width:480px){.welcome-card{border-radius:22px}.welcome-actions{display:grid}.welcome-actions .button{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="auth-shell">
+    <section class="welcome-card" aria-labelledby="welcome-title">
+      <img class="welcome-logo" src="../assets/images/zynk-logo.svg" alt="ZYNK">
+      <div class="success-mark" id="status-mark" aria-hidden="true">✓</div>
+      <p class="welcome-kicker" id="welcome-kicker">YOU'RE PART OF THE COMMUNITY</p>
+      <h1 id="welcome-title">Thank you for <span>joining ZYNK!</span></h1>
+      <p class="welcome-copy" id="welcome-copy">Your email confirmation is complete. Your ZYNK journey starts here — connect with friends, share moments and discover your community.</p>
+      <div class="welcome-actions">
+        <a class="button primary" id="main-action" href="login.html">Log in to ZYNK <span aria-hidden="true">→</span></a>
+        <a class="button secondary" href="../index.html">Back to home</a>
+      </div>
+      <p class="welcome-note" id="welcome-note">Thanks for being here. Keep it kind, keep it creative, keep it ZYNK.</p>
+    </section>
+  </main>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("error_code");
+    if (code) {
+      document.getElementById("status-mark").textContent = "!";
+      document.getElementById("welcome-kicker").textContent = "CONFIRMATION LINK ISSUE";
+      document.getElementById("welcome-title").innerHTML = "Let's get you <span>back on track.</span>";
+      document.getElementById("welcome-copy").textContent = code === "otp_expired"
+        ? "This email confirmation link has expired or has already been used. Please return to ZYNK and request a fresh confirmation email."
+        : "We couldn't complete email confirmation with this link. Please return to ZYNK and try a fresh confirmation email.";
+      document.getElementById("main-action").textContent = "Go to log in";
+      document.getElementById("welcome-note").textContent = "For security, confirmation links can only be used once and may expire.";
+    }
+  </script>
+</body>
+</html>
