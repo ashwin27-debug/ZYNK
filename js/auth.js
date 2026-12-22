@@ -62,7 +62,7 @@ if (registerForm) {
       password,
       options: {
         data: { username, display_name: displayName },
-        emailRedirectTo: getAuthRedirectUrl("/pages/login.html")
+        emailRedirectTo: getAuthRedirectUrl("/pages/thank-you.html")
       }
     });
     setBusy(form, false);
