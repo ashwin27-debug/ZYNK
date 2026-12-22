@@ -419,7 +419,8 @@ function renderDailyPulse(){
   const day=Math.floor(Date.now()/86400000);
   $("pulse-question").textContent=prompts[day%prompts.length];
 }
-\nfunction formatDate(value){
+
+function formatDate(value){
   const date=new Date(value);
   return date.toLocaleDateString([], {month:"short",day:"numeric"})+" · "+date.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
 }
@@ -494,7 +495,9 @@ async function submitComment(event){
 }
 
 $("message-form").addEventListener("submit",sendMessage);
-$("user-search").addEventListener("input",e=>{clearTimeout(userSearchTimer);const value=e.target.value;userSearchTimer=setTimeout(()=>searchUsers(value),250);});\n$("user-search").addEventListener("keydown",e=>{if(e.key==="Escape"){$("user-search").value="";searchUsers("");}});\ndocument.addEventListener("click",e=>{if(!e.target.closest(".header-actions")&&!e.target.closest("#search-results")){const results=$("search-results");if(results)results.hidden=true;}});
+$("user-search").addEventListener("input",e=>{clearTimeout(userSearchTimer);const value=e.target.value;userSearchTimer=setTimeout(()=>searchUsers(value),250);});
+$("user-search").addEventListener("keydown",e=>{if(e.key==="Escape"){$("user-search").value="";searchUsers("");}});
+document.addEventListener("click",e=>{if(!e.target.closest(".header-actions")&&!e.target.closest("#search-results")){const results=$("search-results");if(results)results.hidden=true;}});
 $("post-form").addEventListener("submit",publishPost);
 $("post-file").addEventListener("change",e=>$("post-file-name").textContent=e.target.files[0]?.name||"Share a moment with your people");
 $("story-file").addEventListener("change",publishStory);
