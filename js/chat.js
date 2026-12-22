@@ -200,13 +200,16 @@ function subscribeIncomingCalls(){
         $("accept-call").hidden=false;$("mute-call").hidden=true;$("camera-call").hidden=true;
         $("call-modal").hidden=false;
       }else if(state.call&&signal.call_id===state.call.id){await handleCallSignal(signal);}
-    }).subscribe();
+    }).subscribe(status=>{
+      if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")toast("Call notifications are offline. Refresh ZYNK and try again.");
+    });
 }
 async function startCall(type){
   const c=state.conversations.find(x=>x.id===state.activeId),peer=conversationPeer(c);
   if(!peer){toast("Calls are available in one-to-one chats.");return;}
   try{
     state.callType=type;state.remoteStream=new MediaStream();state.queuedCandidates=[];
+    if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw new Error("Camera and microphone access requires HTTPS. Open ZYNK using its https:// address and allow browser permissions.");
     state.localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:type==="video"});
     $("local-video").srcObject=state.localStream;$("local-video").style.display=type==="video"?"block":"none";
     $("remote-video").style.display=type==="video"?"block":"none";
@@ -217,7 +220,10 @@ async function startCall(type){
     await sendSignal(peer.id,"offer",offer);
     showCall("Calling "+profileName(peer),"RINGING");
     $("accept-call").hidden=true;$("mute-call").hidden=false;$("camera-call").hidden=type!=="video";
-  }catch(error){cleanupCall();toast("Could not start call: "+(error.message||"Check microphone/camera permission."));}
+  }catch(error){
+    if(state.call?.id)await supabase.from("call_sessions").update({status:"failed",ended_at:new Date().toISOString()}).eq("id",state.call.id);
+    cleanupCall();toast("Could not start call: "+(error.message||"Check microphone/camera permission."));
+  }
 }
 function setupPeer(){
   const configuredTurn=Array.isArray(window.ZYNK_TURN_SERVERS)?window.ZYNK_TURN_SERVERS:[];
@@ -265,6 +271,7 @@ async function acceptCall(){
   const incoming=state.incomingCall;if(!incoming)return;
   try{
     state.callType=incoming.call.call_type;state.call={id:incoming.call.id,peerId:incoming.signal.sender_id,initiator:false};state.queuedCandidates=[];
+    if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw new Error("Camera and microphone access requires HTTPS. Open ZYNK using its https:// address and allow browser permissions.");
     state.localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:state.callType==="video"});
     state.remoteStream=new MediaStream();$("local-video").srcObject=state.localStream;
     $("local-video").style.display=state.callType==="video"?"block":"none";$("remote-video").style.display=state.callType==="video"?"block":"none";
@@ -278,7 +285,10 @@ async function acceptCall(){
     await supabase.from("call_sessions").update({status:"accepted",accepted_at:new Date().toISOString()}).eq("id",state.call.id);
     $("accept-call").hidden=true;$("mute-call").hidden=false;$("camera-call").hidden=state.callType!=="video";$("call-subtitle").textContent="Connecting…";
     state.incomingCall=null;
-  }catch(error){toast("Could not accept call: "+error.message);cleanupCall();}
+  }catch(error){
+    if(state.call?.id)await supabase.from("call_sessions").update({status:"failed",ended_at:new Date().toISOString()}).eq("id",state.call.id);
+    toast("Could not accept call: "+error.message);cleanupCall();
+  }
 }
 async function declineCall(){
   if(state.incomingCall){
