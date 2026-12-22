@@ -1,7 +1,7 @@
 import { supabase } from "./supabase.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false, feedMode:"posts", stories:[], savedPostIds:[] };
+const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, meteredFrame:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false, feedMode:"posts", stories:[], savedPostIds:[] };
 let userSearchTimer;
 const toast = (message) => { const el=$("toast"); el.textContent=message; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),3200); };
 const initials = (name="Z") => name.trim().slice(0,1).toUpperCase() || "Z";
@@ -204,100 +204,101 @@ function subscribeIncomingCalls(){
       if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")toast("Call notifications are offline. Refresh ZYNK and try again.");
     });
 }
+async function getMeteredCallAccess(callId){
+  const {data,error}=await supabase.functions.invoke("metered-call-access",{body:{callId}});
+  if(error)throw new Error(error.message||"Could not prepare the private call room.");
+  if(!data?.roomURL||!data?.accessToken)throw new Error(data?.error||"The private call room was not ready.");
+  return data;
+}
+function loadMeteredFrameSdk(){
+  if(window.MeteredFrame)return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const existing=document.querySelector('script[data-metered-frame-sdk]');
+    if(existing){
+      existing.addEventListener("load",resolve,{once:true});
+      existing.addEventListener("error",()=>reject(new Error("Metered call interface could not load.")),{once:true});
+      return;
+    }
+    const script=document.createElement("script");
+    script.src="https://cdn.metered.ca/sdk/frame/1.4.3/sdk-frame.min.js";
+    script.dataset.meteredFrameSdk="true";
+    script.onload=resolve;
+    script.onerror=()=>reject(new Error("Metered call interface could not load. Check your connection and try again."));
+    document.head.appendChild(script);
+  });
+}
+async function mountMeteredFrame(access){
+  await loadMeteredFrameSdk();
+  const container=$("metered-frame");
+  if(!container)throw new Error("The call screen is missing its video area.");
+  container.replaceChildren();
+  state.meteredFrame=new window.MeteredFrame();
+  const options={
+    roomURL:access.roomURL,
+    width:"100%",
+    height:"100%",
+    autoJoin:true,
+    name:access.name,
+    accessToken:access.accessToken,
+    joinAudioOn:true,
+    joinVideoOn:state.callType==="video",
+    showInviteBox:false,
+    disableScreenSharing:true,
+    disableChat:true
+  };
+  await Promise.resolve(state.meteredFrame.init(options,container));
+  $("call-subtitle").textContent="Joining your private call…";
+}
 async function startCall(type){
   const c=state.conversations.find(x=>x.id===state.activeId),peer=conversationPeer(c);
-  if(!peer){toast("Calls are available in one-to-one chats.");return;}
+  if(!peer||c?.is_group){toast("Calls are available in one-to-one chats.");return;}
   try{
-    state.callType=type;state.remoteStream=new MediaStream();state.queuedCandidates=[];
-    if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw new Error("Camera and microphone access requires HTTPS. Open ZYNK using its https:// address and allow browser permissions.");
-    state.localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:type==="video"});
-    $("local-video").srcObject=state.localStream;$("local-video").style.display=type==="video"?"block":"none";
-    $("remote-video").style.display=type==="video"?"block":"none";
-    const {data:call,error}=await supabase.from("call_sessions").insert({conversation_id:state.activeId,started_by:state.user.id,call_type:type,status:"ringing"}).select().single();
-    if(error)throw error;state.call={id:call.id,peerId:peer.id,initiator:true};
-    await setupPeer();
-    const offer=await state.peer.createOffer();await state.peer.setLocalDescription(offer);
-    await sendSignal(peer.id,"offer",offer);
-    showCall("Calling "+profileName(peer),"RINGING");
-    $("accept-call").hidden=true;$("mute-call").hidden=false;$("camera-call").hidden=type!=="video";
+    state.callType=type;
+    const {data:call,error}=await supabase.from("call_sessions")
+      .insert({conversation_id:state.activeId,started_by:state.user.id,call_type:type,status:"ringing"})
+      .select("id,conversation_id,call_type,status").single();
+    if(error)throw error;
+    state.call={id:call.id,peerId:peer.id,initiator:true};
+    showCall("Calling "+profileName(peer),type==="video"?"VIDEO CALL":"AUDIO CALL");
+    const access=await getMeteredCallAccess(call.id);
+    await mountMeteredFrame(access);
+    await sendSignal(peer.id,"offer",{call_type:type});
   }catch(error){
     if(state.call?.id)await supabase.from("call_sessions").update({status:"failed",ended_at:new Date().toISOString()}).eq("id",state.call.id);
-    cleanupCall();toast("Could not start call: "+(error.message||"Check microphone/camera permission."));
+    cleanupCall();toast("Could not start call: "+(error.message||"Please try again."));
   }
-}
-async function setupPeer(){
-  const stunServer={urls:"stun:stun.l.google.com:19302"};
-  let iceServers=[stunServer];
-  const {data,error}=await supabase.functions.invoke("turn-credentials");
-  if(error){
-    console.warn("ZYNK TURN credentials unavailable:",error.message);
-    toast("TURN relay is not configured yet. Calls may fail between some networks.");
-  }else if(Array.isArray(data?.iceServers)&&data.iceServers.some(server=>server?.urls)){
-    iceServers=[stunServer,...data.iceServers];
-  }else{
-    toast("TURN relay returned no usable servers. Calls may not connect on restricted networks.");
-  }
-  state.peer=new RTCPeerConnection({iceServers});
-  state.localStream?.getTracks().forEach(track=>state.peer.addTrack(track,state.localStream));
-  state.peer.ontrack=event=>{
-    const stream=event.streams?.[0];
-    if(stream)$("remote-video").srcObject=stream;
-    else if(event.track){state.remoteStream.addTrack(event.track);$("remote-video").srcObject=state.remoteStream;}
-    $("remote-video").play?.().catch(()=>{});
-  };
-  state.peer.onicecandidate=event=>{
-    if(event.candidate&&state.call)sendSignal(state.call.peerId,"ice-candidate",event.candidate.toJSON()).catch(error=>toast("Network setup failed: "+error.message));
-  };
-  state.peer.onconnectionstatechange=()=>{
-    if(!state.peer)return;
-    if(state.peer.connectionState==="connected")$("call-subtitle").textContent="Connected";
-    if(state.peer.connectionState==="failed")toast("Call could not connect. A TURN relay may be required on this network.");
-    if(state.peer.connectionState==="disconnected")$("call-subtitle").textContent="Reconnecting…";
-  };
 }
 async function sendSignal(recipientId,type,payload=null){
+  if(!state.call?.id)throw new Error("There is no active call.");
   const {error}=await supabase.from("call_signals").insert({call_id:state.call.id,sender_id:state.user.id,recipient_id:recipientId,signal_type:type,payload});
   if(error)throw error;
 }
 async function handleCallSignal(signal){
   if(!state.call||signal.call_id!==state.call.id)return;
-  try{
-    if(signal.signal_type==="answer"&&state.call.initiator&&state.peer){
-      await state.peer.setRemoteDescription(new RTCSessionDescription(signal.payload));
-      for(const candidate of state.queuedCandidates)await state.peer.addIceCandidate(new RTCIceCandidate(candidate));
-      state.queuedCandidates=[];
-      await supabase.from("call_sessions").update({status:"accepted",accepted_at:new Date().toISOString()}).eq("id",state.call.id);
-      $("call-subtitle").textContent="Connecting…";
-    }else if(signal.signal_type==="ice-candidate"){
-      if(state.peer?.remoteDescription)await state.peer.addIceCandidate(new RTCIceCandidate(signal.payload));
-      else state.queuedCandidates.push(signal.payload);
-    }else if(signal.signal_type==="hangup"||signal.signal_type==="decline"){
-      toast(signal.signal_type==="decline"?"Call declined.":"Call ended.");
-      cleanupCall();
-    }
-  }catch(error){toast("Call setup error: "+(error.message||"Please try again."));}
+  if(signal.signal_type==="hangup"||signal.signal_type==="decline"){
+    toast(signal.signal_type==="decline"?"Call declined.":"Call ended.");
+    cleanupCall();
+  }
 }
 async function acceptCall(){
-  const incoming=state.incomingCall;if(!incoming)return;
+  const incoming=state.incomingCall;
+  if(!incoming)return;
   try{
-    state.callType=incoming.call.call_type;state.call={id:incoming.call.id,peerId:incoming.signal.sender_id,initiator:false};state.queuedCandidates=[];
-    if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw new Error("Camera and microphone access requires HTTPS. Open ZYNK using its https:// address and allow browser permissions.");
-    state.localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:state.callType==="video"});
-    state.remoteStream=new MediaStream();$("local-video").srcObject=state.localStream;
-    $("local-video").style.display=state.callType==="video"?"block":"none";$("remote-video").style.display=state.callType==="video"?"block":"none";
-    await setupPeer();await state.peer.setRemoteDescription(new RTCSessionDescription(incoming.signal.payload));
-    // ICE candidates may arrive while the incoming-call prompt is still open.
-    const {data:earlySignals}=await supabase.from("call_signals").select("payload")
-      .eq("call_id",state.call.id).eq("recipient_id",state.user.id).eq("signal_type","ice-candidate");
-    for(const item of (earlySignals||[]))state.queuedCandidates.push(item.payload);
-    for(const c of state.queuedCandidates)await state.peer.addIceCandidate(new RTCIceCandidate(c));state.queuedCandidates=[];
-    const answer=await state.peer.createAnswer();await state.peer.setLocalDescription(answer);await sendSignal(state.call.peerId,"answer",answer);
-    await supabase.from("call_sessions").update({status:"accepted",accepted_at:new Date().toISOString()}).eq("id",state.call.id);
-    $("accept-call").hidden=true;$("mute-call").hidden=false;$("camera-call").hidden=state.callType!=="video";$("call-subtitle").textContent="Connecting…";
+    state.callType=incoming.call.call_type;
+    state.call={id:incoming.call.id,peerId:incoming.signal.sender_id,initiator:false};
+    showCall("Connecting to "+profileName(incoming.peer),state.callType==="video"?"VIDEO CALL":"AUDIO CALL");
+    const access=await getMeteredCallAccess(incoming.call.id);
+    await mountMeteredFrame(access);
+    const {error}=await supabase.from("call_sessions")
+      .update({status:"accepted",accepted_at:new Date().toISOString()})
+      .eq("id",incoming.call.id);
+    if(error)throw error;
+    $("accept-call").hidden=true;
+    $("call-subtitle").textContent="Joined securely. Waiting for the other participant…";
     state.incomingCall=null;
   }catch(error){
     if(state.call?.id)await supabase.from("call_sessions").update({status:"failed",ended_at:new Date().toISOString()}).eq("id",state.call.id);
-    toast("Could not accept call: "+error.message);cleanupCall();
+    cleanupCall();toast("Could not join call: "+(error.message||"Please try again."));
   }
 }
 async function declineCall(){
@@ -306,17 +307,32 @@ async function declineCall(){
     await supabase.from("call_signals").insert({call_id:call.id,sender_id:state.user.id,recipient_id:signal.sender_id,signal_type:"decline"});
     await supabase.from("call_sessions").update({status:"declined",ended_at:new Date().toISOString()}).eq("id",call.id);
   }
-  state.incomingCall=null;cleanupCall(false);
+  cleanupCall();
 }
-function showCall(title,label){$("call-title").textContent=title;$("call-label").textContent=label;$("call-subtitle").textContent="Connecting peer-to-peer";$("call-modal").hidden=false;}
+function showCall(title,label){
+  $("call-title").textContent=title;
+  $("call-label").textContent=label;
+  $("call-subtitle").textContent="Preparing a private call room…";
+  $("call-modal").hidden=false;
+}
 async function endCall(){
-  if(state.call){try{await sendSignal(state.call.peerId,"hangup");await supabase.from("call_sessions").update({status:"ended",ended_at:new Date().toISOString()}).eq("id",state.call.id);}catch{}}
+  if(state.call){
+    try{
+      await sendSignal(state.call.peerId,"hangup");
+      await supabase.from("call_sessions").update({status:"ended",ended_at:new Date().toISOString()}).eq("id",state.call.id);
+    }catch{}
+  }
   cleanupCall();
 }
 function cleanupCall(close=true){
-  state.localStream?.getTracks().forEach(t=>t.stop());state.peer?.close();
+  try{state.meteredFrame?.leave?.();}catch{}
+  state.meteredFrame=null;
+  const container=$("metered-frame");
+  if(container)container.replaceChildren();
+  state.localStream?.getTracks().forEach(t=>t.stop());
+  state.peer?.close();
   state.localStream=null;state.remoteStream=null;state.peer=null;state.call=null;state.incomingCall=null;state.queuedCandidates=[];
-  $("local-video").srcObject=null;$("remote-video").srcObject=null;$("accept-call").hidden=true;$("mute-call").hidden=false;$("camera-call").hidden=false;
+  $("accept-call").hidden=true;
   if(close)$("call-modal").hidden=true;
 }
 
@@ -546,6 +562,4 @@ $("audio-call").addEventListener("click",()=>startCall("audio"));
 $("video-call").addEventListener("click",()=>startCall("video"));
 $("accept-call").addEventListener("click",acceptCall);
 $("end-call").addEventListener("click",()=>state.incomingCall?declineCall():endCall());
-$("mute-call").addEventListener("click",()=>{state.muted=!state.muted;state.localStream?.getAudioTracks().forEach(t=>t.enabled=!state.muted);$("mute-call").textContent=state.muted?"Unmute mic":"Mute mic";});
-$("camera-call").addEventListener("click",()=>{state.cameraOff=!state.cameraOff;state.localStream?.getVideoTracks().forEach(t=>t.enabled=!state.cameraOff);$("camera-call").textContent=state.cameraOff?"Camera on":"Camera off";});
 init().catch(error=>toast(error.message||"ZYNK could not start."));
