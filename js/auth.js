@@ -100,6 +100,27 @@ if (loginForm) {
   });
 }
 
+const googleLoginButton = byId("google-login");
+if (googleLoginButton) {
+  googleLoginButton.addEventListener("click", async () => {
+    showNotice("");
+    googleLoginButton.disabled = true;
+    googleLoginButton.textContent = "Connecting to Google...";
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: getAuthRedirectUrl("/pages/chat.html"),
+        queryParams: { access_type: "offline", prompt: "select_account" }
+      }
+    });
+    if (error) {
+      showNotice(error.message);
+      googleLoginButton.disabled = false;
+      googleLoginButton.innerHTML = '<span aria-hidden="true">G</span> Continue with Google';
+    }
+  });
+}
+
 const resetForm = byId("reset-form");
 if (resetForm) {
   resetForm.addEventListener("submit", async (event) => {
