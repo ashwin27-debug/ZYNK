@@ -85,9 +85,9 @@ $("profile-edit-form").addEventListener("submit",async event=>{
   if(selectedAvatarFile){
     const ext=selectedAvatarFile.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
     const path=viewer.id+"/avatars/"+crypto.randomUUID()+"."+ext;
-    const {data:uploaded,error:uploadError}=await supabase.storage.from("zynk-social-media").upload(path,selectedAvatarFile,{contentType:selectedAvatarFile.type,cacheControl:"3600",upsert:false});
+    const {data:uploaded,error:uploadError}=await supabase.storage.from("zynk-avatars").upload(path,selectedAvatarFile,{contentType:selectedAvatarFile.type,cacheControl:"3600",upsert:false});
     if(uploadError){setStatus("Photo upload failed: "+uploadError.message);return;}
-    avatarPath=uploaded.path;
+    avatarPath=supabase.storage.from("zynk-avatars").getPublicUrl(uploaded.path).data.publicUrl;
   }
   const updates={display_name:$("edit-display-name").value.trim(),username,bio:$("edit-bio").value.trim(),avatar_url:avatarPath};
   const {data,error}=await supabase.from("profiles").update(updates).eq("id",viewer.id).select("id,username,display_name,bio,avatar_url").single();
