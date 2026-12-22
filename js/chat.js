@@ -1,7 +1,8 @@
 import { supabase } from "./supabase.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false, feedMode:"posts", stories:[], savedPostIds:[] };\nlet userSearchTimer;
+const state = { user:null, profile:null, conversations:[], activeId:null, activeChannel:null, callChannel:null, peer:null, call:null, localStream:null, remoteStream:null, queuedCandidates:[], callType:null, incomingCall:null, muted:false, cameraOff:false, feedMode:"posts", stories:[], savedPostIds:[] };
+let userSearchTimer;
 const toast = (message) => { const el=$("toast"); el.textContent=message; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),3200); };
 const initials = (name="Z") => name.trim().slice(0,1).toUpperCase() || "Z";
 const escapeHtml = (value="") => String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -130,37 +131,41 @@ async function sendMessage(event){
   finally{$("send-button").disabled=false;input.focus();}
 }
 async function searchUsers(query){
-  const boxes=[$("search-results")||$("user-results")].filter(Boolean);
-  const term=String(query||"").trim().replace(/^@/,"").replace(/[,%()]/g,"").slice(0,40);
-  const show=(html)=>boxes.forEach(box=>{box.innerHTML=html;box.hidden=!term;});
+  const box=$("search-results")||$("user-results");
+  if(!box)return;
+  const term=String(query||"").trim().replace(/^@/,"").replace(/[\\u0000-\\u001f]/g,"").slice(0,40);
+  box.hidden=term.length===0;
   if(term.length<2){
-    show('<p class="search-empty">Type at least 2 letters to find people.</p>');
+    box.innerHTML='<p class="search-empty">Type at least 2 characters to find people.</p>';
     return;
   }
-  show('<p class="search-empty">Searching ZYNK accounts…</p>');
-  const pattern="%"+term+"%";
-  const {data,error}=await supabase.from("profiles")
-    .select("id,username,display_name,avatar_url")
-    .neq("id",state.user.id)
-    .or("username.ilike."+pattern+",display_name.ilike."+pattern)
-    .order("username",{ascending:true})
-    .limit(15);
-  if(error){
-    show('<p class="search-empty">Search is temporarily unavailable. Please try again.</p>');
-    toast("Account search failed: "+error.message);
-    return;
+  box.innerHTML='<p class="search-empty">Searching ZYNK accounts…</p>';
+  try{
+    const pattern="%"+term+"%";
+    const columns="id,username,display_name,avatar_url";
+    const [byUsername,byName]=await Promise.all([
+      supabase.from("profiles").select(columns).neq("id",state.user.id).ilike("username",pattern).limit(15),
+      supabase.from("profiles").select(columns).neq("id",state.user.id).ilike("display_name",pattern).limit(15)
+    ]);
+    if(byUsername.error)throw byUsername.error;
+    if(byName.error)throw byName.error;
+    const unique=new Map();
+    [...(byUsername.data||[]),...(byName.data||[])].forEach(profile=>unique.set(profile.id,profile));
+    const results=[...unique.values()].sort((a,b)=>(a.username||"").localeCompare(b.username||"")).slice(0,15);
+    if(!results.length){
+      box.innerHTML='<p class="search-empty">No accounts found. Try their exact username or display name.</p>';
+      return;
+    }
+    box.innerHTML=results.map(p=>'<article class="user-result-card"><div class="user-result-person"><div class="avatar">'+avatarMarkup(p)+'</div><div class="user-result-copy"><strong>'+escapeHtml(profileName(p))+'</strong><small>@'+escapeHtml(p.username||"username-not-set")+'</small></div></div><div class="search-result-actions"><a class="user-profile-btn" href="profile.html?id='+encodeURIComponent(p.id)+'">View profile</a><button class="user-message-btn" type="button" data-user="'+escapeHtml(p.id)+'">Message</button></div></article>').join("");
+    box.querySelectorAll("[data-user]").forEach(button=>button.addEventListener("click",()=>startConversation([button.dataset.user],null)));
+  }catch(error){
+    box.innerHTML='<p class="search-empty">We could not search accounts. Please try again.</p>';
+    toast("Search error: "+(error.message||"Please try again."));
   }
-  if(!data?.length){
-    show('<p class="search-empty">No matching accounts yet. Check the spelling or try their exact @username.</p>');
-    return;
-  }
-  const html=data.map(p=>'<article class="user-result-card"><div class="user-result-person"><div class="avatar">'+avatarMarkup(p)+'</div><div class="user-result-copy"><strong>'+escapeHtml(profileName(p))+'</strong><small>@'+escapeHtml(p.username||"username-not-set")+'</small></div></div><div class="search-result-actions"><a class="user-profile-btn" href="profile.html?id='+encodeURIComponent(p.id)+'">Profile</a><button class="user-message-btn" type="button" data-user="'+escapeHtml(p.id)+'">Message</button></div></article>').join("");
-  show(html);
-  boxes.forEach(box=>box.querySelectorAll("[data-user]").forEach(button=>button.addEventListener("click",()=>startConversation([button.dataset.user],null))));
 }
 async function startConversation(memberIds,title){
   if(document.body.dataset.view==="home" && memberIds.length===1){location.href="chat.html?user="+encodeURIComponent(memberIds[0]);return;}
-  const ids=[state.user.id,...memberIds.filter(id=>id!==state.user.id)];
+  const ids=[...new Set([state.user.id,...memberIds.filter(id=>id!==state.user.id)])];
   const {data,error}=await supabase.rpc("create_conversation",{p_member_ids:ids,p_title:title||null});
   if(error){toast("Could not create chat: "+error.message);return;}
   $("user-results").innerHTML="";$("user-search").value="";
@@ -215,29 +220,46 @@ async function startCall(type){
   }catch(error){cleanupCall();toast("Could not start call: "+(error.message||"Check microphone/camera permission."));}
 }
 function setupPeer(){
-  state.peer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+  const configuredTurn=Array.isArray(window.ZYNK_TURN_SERVERS)?window.ZYNK_TURN_SERVERS:[];
+  state.peer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"},...configuredTurn]});
   state.localStream?.getTracks().forEach(track=>state.peer.addTrack(track,state.localStream));
-  state.peer.ontrack=event=>{event.streams[0]?.getTracks().forEach(t=>state.remoteStream.addTrack(t));$("remote-video").srcObject=state.remoteStream;};
-  state.peer.onicecandidate=event=>{if(event.candidate&&state.call)sendSignal(state.call.peerId,"ice-candidate",event.candidate.toJSON());};
-  state.peer.onconnectionstatechange=()=>{if(state.peer&&["failed","disconnected"].includes(state.peer.connectionState))toast("Call connection interrupted.");};
+  state.peer.ontrack=event=>{
+    const stream=event.streams?.[0];
+    if(stream)$("remote-video").srcObject=stream;
+    else if(event.track){state.remoteStream.addTrack(event.track);$("remote-video").srcObject=state.remoteStream;}
+    $("remote-video").play?.().catch(()=>{});
+  };
+  state.peer.onicecandidate=event=>{
+    if(event.candidate&&state.call)sendSignal(state.call.peerId,"ice-candidate",event.candidate.toJSON()).catch(error=>toast("Network setup failed: "+error.message));
+  };
+  state.peer.onconnectionstatechange=()=>{
+    if(!state.peer)return;
+    if(state.peer.connectionState==="connected")$("call-subtitle").textContent="Connected";
+    if(state.peer.connectionState==="failed")toast("Call could not connect. A TURN relay may be required on this network.");
+    if(state.peer.connectionState==="disconnected")$("call-subtitle").textContent="Reconnecting…";
+  };
 }
 async function sendSignal(recipientId,type,payload=null){
   const {error}=await supabase.from("call_signals").insert({call_id:state.call.id,sender_id:state.user.id,recipient_id:recipientId,signal_type:type,payload});
   if(error)throw error;
 }
 async function handleCallSignal(signal){
-  if(!state.peer||!state.call)return;
+  if(!state.call||signal.call_id!==state.call.id)return;
   try{
-    if(signal.signal_type==="answer"&&state.call.initiator){
+    if(signal.signal_type==="answer"&&state.call.initiator&&state.peer){
       await state.peer.setRemoteDescription(new RTCSessionDescription(signal.payload));
-      for(const c of state.queuedCandidates)await state.peer.addIceCandidate(new RTCIceCandidate(c));
-      state.queuedCandidates=[];await supabase.from("call_sessions").update({status:"accepted",accepted_at:new Date().toISOString()}).eq("id",state.call.id);
-      $("call-subtitle").textContent="Connected";
+      for(const candidate of state.queuedCandidates)await state.peer.addIceCandidate(new RTCIceCandidate(candidate));
+      state.queuedCandidates=[];
+      await supabase.from("call_sessions").update({status:"accepted",accepted_at:new Date().toISOString()}).eq("id",state.call.id);
+      $("call-subtitle").textContent="Connecting…";
     }else if(signal.signal_type==="ice-candidate"){
-      const candidate=new RTCIceCandidate(signal.payload);
-      if(state.peer.remoteDescription)await state.peer.addIceCandidate(candidate);else state.queuedCandidates.push(signal.payload);
-    }else if(signal.signal_type==="hangup"||signal.signal_type==="decline"){toast(signal.signal_type==="decline"?"Call declined.":"Call ended.");cleanupCall(false);}
-  }catch(error){toast("Call setup error: "+error.message);}
+      if(state.peer?.remoteDescription)await state.peer.addIceCandidate(new RTCIceCandidate(signal.payload));
+      else state.queuedCandidates.push(signal.payload);
+    }else if(signal.signal_type==="hangup"||signal.signal_type==="decline"){
+      toast(signal.signal_type==="decline"?"Call declined.":"Call ended.");
+      cleanupCall();
+    }
+  }catch(error){toast("Call setup error: "+(error.message||"Please try again."));}
 }
 async function acceptCall(){
   const incoming=state.incomingCall;if(!incoming)return;
