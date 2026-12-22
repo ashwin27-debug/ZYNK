@@ -24,8 +24,8 @@ Deno.serve(async (req: Request) => {
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const appName = Deno.env.get("METERED_APP_NAME");
-    const secretKey = Deno.env.get("METERED_API_KEY");
-    if (!appName || !secretKey) return json({ error: "Metered is not configured. Add METERED_APP_NAME and METERED_API_KEY to Supabase Function Secrets." }, 503);
+    const secretKey = Deno.env.get("METERED_SECRET_KEY");
+    if (!appName || !secretKey) return json({ error: "Metered is not configured. Add METERED_APP_NAME and METERED_SECRET_KEY to Supabase Function Secrets." }, 503);
     if (!serviceKey) return json({ error: "Supabase server configuration is incomplete." }, 503);
 
     const token = authorization.slice(7);
