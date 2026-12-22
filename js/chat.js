@@ -206,7 +206,17 @@ function subscribeIncomingCalls(){
 }
 async function getMeteredCallAccess(callId){
   const {data,error}=await supabase.functions.invoke("metered-call-access",{body:{callId}});
-  if(error)throw new Error(error.message||"Could not prepare the private call room.");
+  if(error){
+    let detail="";
+    try{
+      const response=error.context;
+      if(response&&typeof response.clone==="function"){
+        const payload=await response.clone().json();
+        detail=payload?.error||payload?.message||"";
+      }
+    }catch{}
+    throw new Error(detail||"The secure call service returned an error. Please check the Supabase Metered call settings.");
+  }
   if(!data?.roomURL||!data?.accessToken)throw new Error(data?.error||"The private call room was not ready.");
   return data;
 }
