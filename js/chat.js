@@ -215,7 +215,7 @@ async function startCall(type){
     $("remote-video").style.display=type==="video"?"block":"none";
     const {data:call,error}=await supabase.from("call_sessions").insert({conversation_id:state.activeId,started_by:state.user.id,call_type:type,status:"ringing"}).select().single();
     if(error)throw error;state.call={id:call.id,peerId:peer.id,initiator:true};
-    setupPeer();
+    await setupPeer();
     const offer=await state.peer.createOffer();await state.peer.setLocalDescription(offer);
     await sendSignal(peer.id,"offer",offer);
     showCall("Calling "+profileName(peer),"RINGING");
@@ -225,9 +225,19 @@ async function startCall(type){
     cleanupCall();toast("Could not start call: "+(error.message||"Check microphone/camera permission."));
   }
 }
-function setupPeer(){
-  const configuredTurn=Array.isArray(window.ZYNK_TURN_SERVERS)?window.ZYNK_TURN_SERVERS:[];
-  state.peer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"},...configuredTurn]});
+async function setupPeer(){
+  const stunServer={urls:"stun:stun.l.google.com:19302"};
+  let iceServers=[stunServer];
+  const {data,error}=await supabase.functions.invoke("turn-credentials");
+  if(error){
+    console.warn("ZYNK TURN credentials unavailable:",error.message);
+    toast("TURN relay is not configured yet. Calls may fail between some networks.");
+  }else if(Array.isArray(data?.iceServers)&&data.iceServers.some(server=>server?.urls)){
+    iceServers=[stunServer,...data.iceServers];
+  }else{
+    toast("TURN relay returned no usable servers. Calls may not connect on restricted networks.");
+  }
+  state.peer=new RTCPeerConnection({iceServers});
   state.localStream?.getTracks().forEach(track=>state.peer.addTrack(track,state.localStream));
   state.peer.ontrack=event=>{
     const stream=event.streams?.[0];
@@ -275,7 +285,7 @@ async function acceptCall(){
     state.localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:state.callType==="video"});
     state.remoteStream=new MediaStream();$("local-video").srcObject=state.localStream;
     $("local-video").style.display=state.callType==="video"?"block":"none";$("remote-video").style.display=state.callType==="video"?"block":"none";
-    setupPeer();await state.peer.setRemoteDescription(new RTCSessionDescription(incoming.signal.payload));
+    await setupPeer();await state.peer.setRemoteDescription(new RTCSessionDescription(incoming.signal.payload));
     // ICE candidates may arrive while the incoming-call prompt is still open.
     const {data:earlySignals}=await supabase.from("call_signals").select("payload")
       .eq("call_id",state.call.id).eq("recipient_id",state.user.id).eq("signal_type","ice-candidate");
