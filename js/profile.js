@@ -1,9 +1,19 @@
 import { supabase } from "./supabase.js";
 const $ = (id) => document.getElementById(id);
-let viewer, profile, activeTab="posts";
+let viewer, profile, activeTab="posts", selectedAvatarFile=null, removeAvatar=false;
 const escapeHtml = (v="") => String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const initials = (v="Z") => v.trim().slice(0,1).toUpperCase() || "Z";
 function setStatus(message){$("profile-status").textContent=message;}
+async function profilePhotoUrl(path){
+  if(!path)return null;
+  if(/^https?:\\/\\//i.test(path))return path;
+  const {data,error}=await supabase.storage.from("zynk-social-media").createSignedUrl(path,3600);
+  return error?null:data?.signedUrl;
+}
+function paintAvatar(target,url,fallback){
+  target.innerHTML=url?'<img src="'+escapeHtml(url)+'" alt="Profile photo">':"";
+  if(!url)target.textContent=initials(fallback||"Z");
+}
 async function signedPostUrl(path){
   if(!path)return null;
   if(/^https?:\/\//i.test(path))return path;
@@ -35,8 +45,7 @@ async function loadProfile(){
   $("profile-display-name").textContent=profile.display_name||"";
   $("profile-bio-text").textContent=profile.bio||"";
   const photo=$("profile-photo");
-  if(profile.avatar_url){photo.innerHTML='<img src="'+escapeHtml(profile.avatar_url)+'" alt="Profile photo">';}
-  else photo.textContent=initials(profile.display_name||profile.username||"Z");
+  paintAvatar(photo,await profilePhotoUrl(profile.avatar_url),profile.display_name||profile.username||"Z");
   const own=viewer.id===profile.id;
   $("edit-profile-toggle").hidden=!own;
   $("profile-logout").hidden=!own;
@@ -59,7 +68,10 @@ $("edit-profile-toggle").addEventListener("click",()=>{
   $("edit-display-name").value=profile.display_name||"";
   $("edit-username").value=profile.username||"";
   $("edit-bio").value=profile.bio||"";
-  $("edit-avatar-url").value=profile.avatar_url||"";
+  selectedAvatarFile=null;removeAvatar=false;
+  $("edit-avatar-file").value="";
+  $("remove-avatar").textContent="Remove photo";
+  paintAvatar($("avatar-preview"),await profilePhotoUrl(profile.avatar_url),profile.display_name||profile.username||"Z");
   $("profile-edit-form").hidden=false;
   $("profile-edit-form").scrollIntoView({behavior:"smooth",block:"center"});
 });
@@ -68,20 +80,49 @@ $("profile-edit-form").addEventListener("submit",async event=>{
   event.preventDefault();
   const username=$("edit-username").value.trim().replace(/^@/,"").toLowerCase();
   if(!/^[a-z0-9._]{3,30}$/.test(username)){setStatus("Username must be 3–30 characters: letters, numbers, dots or underscores.");return;}
-  const updates={display_name:$("edit-display-name").value.trim(),username,bio:$("edit-bio").value.trim(),avatar_url:$("edit-avatar-url").value.trim()||null};
+  let avatarPath=removeAvatar?null:profile.avatar_url;
   setStatus("Saving your profile…");
+  if(selectedAvatarFile){
+    const ext=selectedAvatarFile.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
+    const path=viewer.id+"/avatars/"+crypto.randomUUID()+"."+ext;
+    const {data:uploaded,error:uploadError}=await supabase.storage.from("zynk-social-media").upload(path,selectedAvatarFile,{contentType:selectedAvatarFile.type,cacheControl:"3600",upsert:false});
+    if(uploadError){setStatus("Photo upload failed: "+uploadError.message);return;}
+    avatarPath=uploaded.path;
+  }
+  const updates={display_name:$("edit-display-name").value.trim(),username,bio:$("edit-bio").value.trim(),avatar_url:avatarPath};
   const {data,error}=await supabase.from("profiles").update(updates).eq("id",viewer.id).select("id,username,display_name,bio,avatar_url").single();
   if(error){setStatus(error.code==="23505"?"That username is already taken. Choose another.":error.message);return;}
+  const previousAvatar=profile.avatar_url;
   profile=data;
+  if(previousAvatar&&previousAvatar!==avatarPath&&!/^https?:\\/\\//i.test(previousAvatar)){
+    await supabase.storage.from("zynk-social-media").remove([previousAvatar]);
+  }
   $("profile-edit-form").hidden=true;
   $("profile-username").textContent="@"+(profile.username||"member");
   $("profile-display-name").textContent=profile.display_name||"";
   $("profile-bio-text").textContent=profile.bio||"";
   const photo=$("profile-photo");
-  photo.innerHTML=profile.avatar_url?'<img src="'+escapeHtml(profile.avatar_url)+'" alt="Profile photo">':escapeHtml(initials(profile.display_name||profile.username||"Z"));
+  paintAvatar(photo,await profilePhotoUrl(profile.avatar_url),profile.display_name||profile.username||"Z");
+  selectedAvatarFile=null;removeAvatar=false;
   setStatus("Profile updated.");
 });
-document.querySelectorAll("[data-profile-tab]").forEach(button=>button.addEventListener("click",()=>{
+
+$("edit-avatar-file").addEventListener("change",async event=>{
+  const file=event.target.files?.[0];
+  if(!file)return;
+  if(!["image/jpeg","image/png","image/webp","image/gif"].includes(file.type)){setStatus("Choose a JPG, PNG, WEBP or GIF image.");event.target.value="";return;}
+  if(file.size>5*1024*1024){setStatus("Choose an image smaller than 5 MB.");event.target.value="";return;}
+  selectedAvatarFile=file;removeAvatar=false;
+  const previewUrl=URL.createObjectURL(file);
+  paintAvatar($("avatar-preview"),previewUrl,profile.display_name||profile.username||"Z");
+  $("remove-avatar").textContent="Cancel photo change";
+  setStatus("Photo ready. Save changes to upload it.");
+});
+$("remove-avatar").addEventListener("click",async()=>{
+  if(selectedAvatarFile){selectedAvatarFile=null;$("edit-avatar-file").value="";removeAvatar=false;$("remove-avatar").textContent="Remove photo";paintAvatar($("avatar-preview"),await profilePhotoUrl(profile.avatar_url),profile.display_name||profile.username||"Z");setStatus("Photo change cancelled.");return;}
+  removeAvatar=true;$("remove-avatar").textContent="Keep current photo";paintAvatar($("avatar-preview"),null,profile.display_name||profile.username||"Z");setStatus("Photo will be removed when you save.");
+});
+\ndocument.querySelectorAll("[data-profile-tab]").forEach(button=>button.addEventListener("click",()=>{
   activeTab=button.dataset.profileTab;
   document.querySelectorAll("[data-profile-tab]").forEach(x=>x.classList.toggle("active",x===button));
   loadPosts();
