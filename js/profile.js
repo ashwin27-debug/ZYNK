@@ -6,7 +6,7 @@ const initials = (v="Z") => v.trim().slice(0,1).toUpperCase() || "Z";
 function setStatus(message){$("profile-status").textContent=message;}
 async function profilePhotoUrl(path){
   if(!path)return null;
-  if(/^https?:\\/\\//i.test(path))return path;
+  if(/^https?:\/\//i.test(path))return path;
   const {data,error}=await supabase.storage.from("zynk-social-media").createSignedUrl(path,3600);
   return error?null:data?.signedUrl;
 }
@@ -64,7 +64,7 @@ async function loadPosts(){
   }));
   box.innerHTML=cards.join("");
 }
-$("edit-profile-toggle").addEventListener("click",()=>{
+$("edit-profile-toggle").addEventListener("click",async()=>{
   $("edit-display-name").value=profile.display_name||"";
   $("edit-username").value=profile.username||"";
   $("edit-bio").value=profile.bio||"";
@@ -79,7 +79,7 @@ $("cancel-profile-edit").addEventListener("click",()=>{$("profile-edit-form").hi
 $("profile-edit-form").addEventListener("submit",async event=>{
   event.preventDefault();
   const username=$("edit-username").value.trim().replace(/^@/,"").toLowerCase();
-  if(!/^[a-z0-9._]{3,30}$/.test(username)){setStatus("Username must be 3–30 characters: letters, numbers, dots or underscores.");return;}
+  if(!/^[a-z0-9_]{3,20}$/.test(username)){setStatus("Username must be 3–20 characters and use only letters, numbers or underscores.");return;}
   let avatarPath=removeAvatar?null:profile.avatar_url;
   setStatus("Saving your profile…");
   if(selectedAvatarFile){
@@ -94,7 +94,7 @@ $("profile-edit-form").addEventListener("submit",async event=>{
   if(error){setStatus(error.code==="23505"?"That username is already taken. Choose another.":error.message);return;}
   const previousAvatar=profile.avatar_url;
   profile=data;
-  if(previousAvatar&&previousAvatar!==avatarPath&&!/^https?:\\/\\//i.test(previousAvatar)){
+  if(previousAvatar&&previousAvatar!==avatarPath&&!/^https?:\/\//i.test(previousAvatar)){
     await supabase.storage.from("zynk-social-media").remove([previousAvatar]);
   }
   $("profile-edit-form").hidden=true;
@@ -122,7 +122,7 @@ $("remove-avatar").addEventListener("click",async()=>{
   if(selectedAvatarFile){selectedAvatarFile=null;$("edit-avatar-file").value="";removeAvatar=false;$("remove-avatar").textContent="Remove photo";paintAvatar($("avatar-preview"),await profilePhotoUrl(profile.avatar_url),profile.display_name||profile.username||"Z");setStatus("Photo change cancelled.");return;}
   removeAvatar=true;$("remove-avatar").textContent="Keep current photo";paintAvatar($("avatar-preview"),null,profile.display_name||profile.username||"Z");setStatus("Photo will be removed when you save.");
 });
-\ndocument.querySelectorAll("[data-profile-tab]").forEach(button=>button.addEventListener("click",()=>{
+document.querySelectorAll("[data-profile-tab]").forEach(button=>button.addEventListener("click",()=>{
   activeTab=button.dataset.profileTab;
   document.querySelectorAll("[data-profile-tab]").forEach(x=>x.classList.toggle("active",x===button));
   loadPosts();
