@@ -441,7 +441,7 @@ function setConnBadge(text, variant = "") {
 }
 
 function updateCallButtons() {
-  const muteBtn = $("mute-call"), camBtn = $("camera-call"), flipBtn = $("flip-call");
+  const muteBtn = $("mute-call"), camBtn = $("camera-call"), flipBtn = $("flip-call"), fitBtn = $("fit-call");
   const hasCall = Boolean(state.localStream);
   const isVideo = state.callType === "video";
   if (muteBtn) {
@@ -459,11 +459,34 @@ function updateCallButtons() {
   if (flipBtn) {
     flipBtn.hidden = !hasCall || !isVideo;
   }
+  if (fitBtn) {
+    fitBtn.hidden = !hasCall || !isVideo;
+    const isContain = $("rtc-call-stage")?.dataset.fit === "contain";
+    fitBtn.title = isContain ? "Fill screen" : "Fit full face";
+    fitBtn.setAttribute("aria-label", isContain ? "Fill screen" : "Fit full face");
+  }
   const localVideo = $("local-video");
   if (localVideo) {
     localVideo.classList.toggle("camera-off", state.camOff);
     localVideo.classList.toggle("mirrored", state.facingMode === "user");
   }
+}
+
+function applyAutoFit() {
+  const stage = $("rtc-call-stage"), rv = $("remote-video");
+  if (!stage || !rv || !rv.videoWidth || !rv.videoHeight || !stage.clientWidth || !stage.clientHeight) return;
+  const videoAspect = rv.videoWidth / rv.videoHeight;
+  const stageAspect = stage.clientWidth / stage.clientHeight;
+  const mismatch = Math.max(videoAspect / stageAspect, stageAspect / videoAspect);
+  stage.dataset.fit = mismatch > 1.4 ? "contain" : "cover";
+  updateCallButtons();
+}
+
+function toggleVideoFit() {
+  const stage = $("rtc-call-stage");
+  if (!stage) return;
+  stage.dataset.fit = stage.dataset.fit === "contain" ? "cover" : "contain";
+  updateCallButtons();
 }
 
 async function fetchIceConfig() {
@@ -545,6 +568,7 @@ async function detectConnectionRoute(pc) {
 function createPeerConnection(iceServers) {
   const pc = new RTCPeerConnection({
     iceServers,
+    iceTransportPolicy: "all",
     iceCandidatePoolSize: 10,
     bundlePolicy: "max-bundle",
     rtcpMuxPolicy: "require"
@@ -552,8 +576,19 @@ function createPeerConnection(iceServers) {
 
   state.remoteStream = new MediaStream();
   const rv = $("remote-video");
+  const stage = $("rtc-call-stage");
+  const markRemoteLive = () => {
+    if (!rv || !stage) return;
+    if (state.callType === "video" && (rv.videoWidth > 0 || state.remoteStream?.getVideoTracks().some((t) => t.readyState === "live"))) {
+      stage.dataset.remote = "live";
+      applyAutoFit();
+    }
+    rv.play().catch(() => {});
+  };
   if (rv) {
     rv.srcObject = state.remoteStream;
+    rv.onloadedmetadata = markRemoteLive;
+    rv.onplaying = markRemoteLive;
     rv.play().catch(() => {});
   }
 
@@ -562,7 +597,7 @@ function createPeerConnection(iceServers) {
   }
 
   pc.onicecandidate = (event) => {
-    if (!event.candidate || !state.call?.peerId) return;
+    if (!event.candidate || !state.call?.peerId || state.pc !== pc) return;
     const payload = typeof event.candidate.toJSON === "function" ? event.candidate.toJSON() : {
       candidate: event.candidate.candidate,
       sdpMid: event.candidate.sdpMid,
@@ -580,13 +615,16 @@ function createPeerConnection(iceServers) {
     } else if (!state.remoteStream.getTracks().some((x) => x.id === event.track.id)) {
       state.remoteStream.addTrack(event.track);
     }
+    if (event.track.kind === "video") {
+      event.track.onunmute = markRemoteLive;
+      event.track.onended = () => { if (stage) stage.dataset.remote = "waiting"; };
+    }
     if (rv) {
       rv.srcObject = state.remoteStream;
       rv.play().catch(() => {});
     }
-    const stage = $("rtc-call-stage");
-    if (event.track.kind === "video" || state.callType === "video") {
-      if (stage) stage.dataset.remote = "live";
+    if (event.track.kind === "video" && state.callType === "video") {
+      markRemoteLive();
     }
     if ($("remote-status-text") && state.callType === "audio") {
       $("remote-status-text").textContent = "Audio connected";
@@ -594,7 +632,7 @@ function createPeerConnection(iceServers) {
   };
 
   const handleStateChange = () => {
-    if (!state.pc || state.pc !== pc) return;
+    if (!state.pc || state.pc !== pc || !state.call) return;
     const ice = pc.iceConnectionState;
     const conn = pc.connectionState;
     if (ice === "connected" || ice === "completed" || conn === "connected") {
@@ -605,7 +643,10 @@ function createPeerConnection(iceServers) {
       startCallTimer();
       detectConnectionRoute(pc);
     } else if (ice === "checking" || conn === "connecting") {
-      setConnBadge(state.relayEnabled ? "Connecting (P2P + Relay)…" : "Connecting (STUN)…", "");
+      setConnBadge(state.relayEnabled ? "Connecting (P2P + Relay)…" : "Connecting (STUN-only)…", "");
+      if (!state.relayEnabled && $("call-subtitle")) {
+        $("call-subtitle").textContent = "No TURN relay configured — works on same Wi-Fi, may fail on mobile/other networks.";
+      }
     } else if (ice === "disconnected" || conn === "disconnected") {
       setConnBadge("Reconnecting…", "warn");
       clearTimeout(state.iceRestartTimer);
@@ -615,15 +656,20 @@ function createPeerConnection(iceServers) {
         setConnBadge("Retrying route…", "warn");
         attemptIceRestart();
       } else {
-        setConnBadge("Network blocked", "warn");
+        setConnBadge("Network blocked (need TURN)", "warn");
         if ($("call-subtitle")) {
           $("call-subtitle").textContent = state.relayEnabled
-            ? "Could not reach peer across networks. Try again."
-            : "Blocked by firewall/mobile NAT. Configure Cloudflare TURN in Supabase Secrets for cross-network calls.";
+            ? "Could not reach peer across networks. Please retry."
+            : "Different networks blocked by NAT. Add Cloudflare TURN secrets in Supabase to show video.";
+        }
+        if ($("remote-status-text")) {
+          $("remote-status-text").textContent = state.relayEnabled
+            ? "Connection failed — try calling again."
+            : "TURN relay required for different networks.";
         }
         toast(state.relayEnabled
           ? "Call connection lost across networks."
-          : "Cross-network call blocked — add TURN secrets in Supabase.");
+          : "Cross-network video blocked — add Cloudflare TURN secrets in Supabase.");
       }
     }
   };
@@ -635,12 +681,17 @@ function createPeerConnection(iceServers) {
 }
 
 async function attemptIceRestart() {
-  if (!state.pc || !state.call?.initiator || state.iceRestartAttempts >= 2) return;
+  const pc = state.pc;
+  const activeCall = state.call;
+  if (!pc || !activeCall?.initiator || pc.signalingState === "closed" || state.iceRestartAttempts >= 2) return;
+  const callId = activeCall.id;
   state.iceRestartAttempts += 1;
   try {
-    const offer = await state.pc.createOffer({ iceRestart: true });
-    await state.pc.setLocalDescription(offer);
-    await sendSignal(state.call.peerId, "offer", {
+    const offer = await pc.createOffer({ iceRestart: true });
+    if (!state.call || state.call.id !== callId || state.pc !== pc || pc.signalingState === "closed") return;
+    await pc.setLocalDescription(offer);
+    if (!state.call || state.call.id !== callId || state.pc !== pc) return;
+    await sendSignal(activeCall.peerId, "offer", {
       sdp: offer.sdp,
       type: offer.type,
       call_type: state.callType,
@@ -942,13 +993,18 @@ function showCall(title, label, peer = null) {
 }
 
 async function endCall() {
-  if (state.call) {
+  clearTimeout(state.iceRestartTimer);
+  clearTimeout(state.callRingTimer);
+  const current = state.call;
+  cleanupCall();
+  if (current) {
     try {
-      await sendSignal(state.call.peerId, "hangup");
-      await supabase.from("call_sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", state.call.id);
+      await supabase.from("call_signals").insert({
+        call_id: current.id, sender_id: state.user.id, recipient_id: current.peerId, signal_type: "hangup", payload: null
+      });
+      await supabase.from("call_sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", current.id);
     } catch {}
   }
-  cleanupCall();
 }
 
 function cleanupCall(close = true) {
@@ -1346,6 +1402,11 @@ $("video-call")?.addEventListener("click", () => startCall("video"));
 $("mute-call")?.addEventListener("click", toggleMute);
 $("camera-call")?.addEventListener("click", toggleCamera);
 $("flip-call")?.addEventListener("click", flipCamera);
+$("fit-call")?.addEventListener("click", toggleVideoFit);
+$("rtc-call-stage")?.addEventListener("click", () => {
+  $("remote-video")?.play().catch(() => {});
+  $("local-video")?.play().catch(() => {});
+});
 $("accept-call")?.addEventListener("click", acceptCall);
 $("end-call")?.addEventListener("click", () => (state.incomingCall ? declineCall() : endCall()));
 window.addEventListener("beforeunload", () => {
