@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#ffffff">
   <title>ZYNK — Messages &amp; Calls</title>
   <link rel="icon" type="image/svg+xml" href="../assets/images/zynk-logo.svg">
-  <link rel="stylesheet" href="../css/chat.css?v=3">
+  <link rel="stylesheet" href="../css/chat.css?v=4">
 </head>
 <body data-view="chat">
   <!-- Mobile Header -->
@@ -197,6 +197,9 @@
         <button id="flip-call" class="rtc-ctrl-btn" type="button" aria-label="Switch camera" title="Switch front / back camera" hidden>
           <svg viewBox="0 0 24 24"><path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/><path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><circle cx="12" cy="12" r="3"/><path d="m18 22-3-3 3-3"/><path d="m6 2 3 3-3 3"/></svg>
         </button>
+        <button id="fit-call" class="rtc-ctrl-btn" type="button" aria-label="Fit full face" title="Fit / Fill video" hidden>
+          <svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        </button>
         <button id="accept-call" class="accent-btn" type="button" hidden>Accept call</button>
         <button id="end-call" class="end-btn" type="button">End call</button>
       </div>
@@ -204,6 +207,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="../js/chat.js?v=3"></script>
+  <script type="module" src="../js/chat.js?v=4"></script>
 </body>
 </html>
