@@ -3,8 +3,12 @@ import { supabase } from "./supabase.js";
 const $ = (id) => document.getElementById(id);
 const state = {
   user: null, profile: null, conversations: [], activeId: null,
-  activeChannel: null, callChannel: null, meteredFrame: null,
-  call: null, callType: null, incomingCall: null,
+  activeChannel: null, callChannel: null,
+  pc: null, localStream: null, remoteStream: null,
+  pendingCandidates: [], seenCandidates: new Set(),
+  call: null, callType: null, incomingCall: null, callBusy: false,
+  facingMode: "user", micMuted: false, camOff: false,
+  iceRestartTimer: null, iceRestartAttempts: 0, relayEnabled: false,
   callRingTimer: null, callDurationTimer: null, callStartedAt: 0,
   ringAudioCtx: null, ringBeepTimer: null,
   feedMode: "posts", stories: [], savedPostIds: [], reactionsByMsg: {}
@@ -377,7 +381,12 @@ $("group-form")?.addEventListener("submit", async (e) => {
   await startConversation(data.map((x) => x.id), title);
 });
 
-/* Audio & Video Calling (Metered Private Rooms + Active UX) */
+/* Audio & Video Calling (Native Cross-Network WebRTC + Supabase Signaling) */
+const FALLBACK_STUN_SERVERS = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  { urls: ["stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }
+];
+
 function startRingTone() {
   stopRingTone();
   try {
@@ -406,7 +415,7 @@ function stopRingTone() {
   state.ringAudioCtx = null;
 }
 function startCallTimer() {
-  stopCallTimer();
+  if (state.callDurationTimer) return;
   state.callStartedAt = Date.now();
   const tick = () => {
     const s = Math.floor((Date.now() - state.callStartedAt) / 1000);
@@ -422,15 +431,244 @@ function stopCallTimer() {
   if ($("call-timer")) $("call-timer").textContent = "";
 }
 
-async function checkMediaPermissions(type) {
-  if (!navigator.mediaDevices?.getUserMedia) return;
+function setConnBadge(text, variant = "") {
+  const el = $("call-conn-badge");
+  if (!el) return;
+  if (!text) { el.hidden = true; return; }
+  el.textContent = text;
+  el.className = "call-conn-badge" + (variant ? " " + variant : "");
+  el.hidden = false;
+}
+
+function updateCallButtons() {
+  const muteBtn = $("mute-call"), camBtn = $("camera-call"), flipBtn = $("flip-call");
+  const hasCall = Boolean(state.localStream);
+  const isVideo = state.callType === "video";
+  if (muteBtn) {
+    muteBtn.hidden = !hasCall;
+    muteBtn.classList.toggle("is-off", state.micMuted);
+    muteBtn.setAttribute("aria-pressed", String(state.micMuted));
+    muteBtn.setAttribute("aria-label", state.micMuted ? "Unmute microphone" : "Mute microphone");
+  }
+  if (camBtn) {
+    camBtn.hidden = !hasCall || !isVideo;
+    camBtn.classList.toggle("is-off", state.camOff);
+    camBtn.setAttribute("aria-pressed", String(state.camOff));
+    camBtn.setAttribute("aria-label", state.camOff ? "Turn camera on" : "Turn camera off");
+  }
+  if (flipBtn) {
+    flipBtn.hidden = !hasCall || !isVideo;
+  }
+  const localVideo = $("local-video");
+  if (localVideo) {
+    localVideo.classList.toggle("camera-off", state.camOff);
+    localVideo.classList.toggle("mirrored", state.facingMode === "user");
+  }
+}
+
+async function fetchIceConfig() {
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === "video" });
-    s.getTracks().forEach((t) => t.stop());
+    const { data, error } = await supabase.functions.invoke("turn-credentials", { body: {} });
+    if (!error && Array.isArray(data?.iceServers) && data.iceServers.length) {
+      state.relayEnabled = Boolean(data.relayEnabled);
+      return { iceServers: data.iceServers, relayEnabled: state.relayEnabled, provider: data.provider || "custom" };
+    }
+  } catch {}
+  state.relayEnabled = false;
+  return { iceServers: FALLBACK_STUN_SERVERS, relayEnabled: false, provider: "stun-only" };
+}
+
+async function getLocalMedia(type, facingMode = "user") {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Your browser does not support camera/microphone calling. Open ZYNK over HTTPS in Chrome, Safari, or Edge.");
+  }
+  const constraints = {
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    video: type === "video"
+      ? { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } }
+      : false
+  };
+  try {
+    return await navigator.mediaDevices.getUserMedia(constraints);
   } catch (err) {
+    if (type === "video" && (err?.name === "OverconstrainedError" || err?.name === "NotFoundError")) {
+      try { return await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); } catch {}
+    }
     throw new Error(type === "video"
       ? "Allow camera and microphone access in your browser to start a video call."
       : "Allow microphone access in your browser to start an audio call.");
+  }
+}
+
+function attachLocalStream(stream) {
+  state.localStream = stream;
+  const lv = $("local-video");
+  if (lv) {
+    lv.srcObject = stream;
+    lv.muted = true;
+    lv.play().catch(() => {});
+  }
+  updateCallButtons();
+}
+
+function setRemotePlaceholder(peer, text) {
+  if ($("remote-avatar")) $("remote-avatar").innerHTML = avatarMarkup(peer);
+  if ($("remote-status-text")) $("remote-status-text").textContent = text;
+}
+
+async function detectConnectionRoute(pc) {
+  try {
+    const stats = await pc.getStats();
+    let activePair = null;
+    stats.forEach((report) => {
+      if (report.type === "transport" && report.selectedCandidatePairId) {
+        activePair = stats.get(report.selectedCandidatePairId);
+      }
+      if (!activePair && report.type === "candidate-pair" && report.nominated && report.state === "succeeded") {
+        activePair = report;
+      }
+    });
+    if (!activePair) return;
+    const local = stats.get(activePair.localCandidateId);
+    const remote = stats.get(activePair.remoteCandidateId);
+    const isRelay = local?.candidateType === "relay" || remote?.candidateType === "relay";
+    if (isRelay) {
+      setConnBadge("Relayed (TURN)", "relay");
+      if ($("call-subtitle")) $("call-subtitle").textContent = "Connected across networks via encrypted relay.";
+    } else {
+      setConnBadge("P2P Direct", "connected");
+      if ($("call-subtitle")) $("call-subtitle").textContent = "Connected directly peer-to-peer.";
+    }
+  } catch {}
+}
+
+function createPeerConnection(iceServers) {
+  const pc = new RTCPeerConnection({
+    iceServers,
+    iceCandidatePoolSize: 10,
+    bundlePolicy: "max-bundle",
+    rtcpMuxPolicy: "require"
+  });
+
+  state.remoteStream = new MediaStream();
+  const rv = $("remote-video");
+  if (rv) {
+    rv.srcObject = state.remoteStream;
+    rv.play().catch(() => {});
+  }
+
+  if (state.localStream) {
+    state.localStream.getTracks().forEach((track) => pc.addTrack(track, state.localStream));
+  }
+
+  pc.onicecandidate = (event) => {
+    if (!event.candidate || !state.call?.peerId) return;
+    const payload = typeof event.candidate.toJSON === "function" ? event.candidate.toJSON() : {
+      candidate: event.candidate.candidate,
+      sdpMid: event.candidate.sdpMid,
+      sdpMLineIndex: event.candidate.sdpMLineIndex
+    };
+    sendSignal(state.call.peerId, "ice-candidate", payload).catch(() => {});
+  };
+
+  pc.ontrack = (event) => {
+    const incomingStream = event.streams?.[0];
+    if (incomingStream) {
+      incomingStream.getTracks().forEach((t) => {
+        if (!state.remoteStream.getTracks().some((x) => x.id === t.id)) state.remoteStream.addTrack(t);
+      });
+    } else if (!state.remoteStream.getTracks().some((x) => x.id === event.track.id)) {
+      state.remoteStream.addTrack(event.track);
+    }
+    if (rv) {
+      rv.srcObject = state.remoteStream;
+      rv.play().catch(() => {});
+    }
+    const stage = $("rtc-call-stage");
+    if (event.track.kind === "video" || state.callType === "video") {
+      if (stage) stage.dataset.remote = "live";
+    }
+    if ($("remote-status-text") && state.callType === "audio") {
+      $("remote-status-text").textContent = "Audio connected";
+    }
+  };
+
+  const handleStateChange = () => {
+    if (!state.pc || state.pc !== pc) return;
+    const ice = pc.iceConnectionState;
+    const conn = pc.connectionState;
+    if (ice === "connected" || ice === "completed" || conn === "connected") {
+      clearTimeout(state.iceRestartTimer);
+      state.iceRestartAttempts = 0;
+      clearTimeout(state.callRingTimer);
+      if ($("call-card")) $("call-card").classList.remove("ringing");
+      startCallTimer();
+      detectConnectionRoute(pc);
+    } else if (ice === "checking" || conn === "connecting") {
+      setConnBadge(state.relayEnabled ? "Connecting (P2P + Relay)…" : "Connecting (STUN)…", "");
+    } else if (ice === "disconnected" || conn === "disconnected") {
+      setConnBadge("Reconnecting…", "warn");
+      clearTimeout(state.iceRestartTimer);
+      state.iceRestartTimer = setTimeout(() => attemptIceRestart(), 3000);
+    } else if (ice === "failed" || conn === "failed") {
+      if (state.iceRestartAttempts < 2 && state.call?.initiator) {
+        setConnBadge("Retrying route…", "warn");
+        attemptIceRestart();
+      } else {
+        setConnBadge("Network blocked", "warn");
+        if ($("call-subtitle")) {
+          $("call-subtitle").textContent = state.relayEnabled
+            ? "Could not reach peer across networks. Try again."
+            : "Blocked by firewall/mobile NAT. Configure Cloudflare TURN in Supabase Secrets for cross-network calls.";
+        }
+        toast(state.relayEnabled
+          ? "Call connection lost across networks."
+          : "Cross-network call blocked — add TURN secrets in Supabase.");
+      }
+    }
+  };
+  pc.oniceconnectionstatechange = handleStateChange;
+  pc.onconnectionstatechange = handleStateChange;
+
+  state.pc = pc;
+  return pc;
+}
+
+async function attemptIceRestart() {
+  if (!state.pc || !state.call?.initiator || state.iceRestartAttempts >= 2) return;
+  state.iceRestartAttempts += 1;
+  try {
+    const offer = await state.pc.createOffer({ iceRestart: true });
+    await state.pc.setLocalDescription(offer);
+    await sendSignal(state.call.peerId, "offer", {
+      sdp: offer.sdp,
+      type: offer.type,
+      call_type: state.callType,
+      restart: true
+    });
+  } catch {}
+}
+
+async function addCandidateSafe(candidate) {
+  if (!candidate) return;
+  const key = candidate.candidate || JSON.stringify(candidate);
+  if (state.seenCandidates.has(key)) return;
+  state.seenCandidates.add(key);
+
+  if (state.pc?.remoteDescription?.type) {
+    try {
+      await state.pc.addIceCandidate(new RTCIceCandidate(candidate));
+    } catch {}
+  } else {
+    state.pendingCandidates.push(candidate);
+  }
+}
+
+async function flushPendingCandidates() {
+  if (!state.pc?.remoteDescription?.type) return;
+  const queue = state.pendingCandidates.splice(0, state.pendingCandidates.length);
+  for (const c of queue) {
+    try { await state.pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
   }
 }
 
@@ -438,11 +676,18 @@ function subscribeIncomingCalls() {
   state.callChannel = supabase.channel("incoming-calls-" + state.user.id)
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "call_signals", filter: "recipient_id=eq." + state.user.id }, async (payload) => {
       const signal = payload.new;
-      if (signal.signal_type === "offer" && !state.call && !state.incomingCall) {
+      if (signal.signal_type === "offer" && !state.call && !state.incomingCall && !signal.payload?.restart) {
         const { data: call } = await supabase.from("call_sessions").select("id,call_type,conversation_id,started_by,status").eq("id", signal.call_id).maybeSingle();
         if (!call || call.status !== "ringing") return;
-        const { data: peer } = await supabase.from("profiles").select("id,username,display_name").eq("id", signal.sender_id).maybeSingle();
+        const { data: peer } = await supabase.from("profiles").select("id,username,display_name,avatar_url").eq("id", signal.sender_id).maybeSingle();
         state.incomingCall = { signal, call, peer };
+        state.callType = call.call_type;
+        if ($("rtc-call-stage")) {
+          $("rtc-call-stage").dataset.mode = call.call_type;
+          $("rtc-call-stage").dataset.remote = "waiting";
+        }
+        setRemotePlaceholder(peer, call.call_type === "video" ? "Incoming video call…" : "Incoming audio call…");
+        setConnBadge("", "");
         if ($("call-card")) $("call-card").classList.add("ringing");
         if ($("call-title")) $("call-title").textContent = profileName(peer) + " is calling";
         if ($("call-subtitle")) $("call-subtitle").textContent = call.call_type === "video" ? "Incoming HD video call…" : "Incoming audio call…";
@@ -450,9 +695,13 @@ function subscribeIncomingCalls() {
         if ($("accept-call")) $("accept-call").hidden = false;
         if ($("end-call")) $("end-call").textContent = "Decline";
         if ($("call-modal")) $("call-modal").hidden = false;
+        updateCallButtons();
         startRingTone();
         clearTimeout(state.callRingTimer);
         state.callRingTimer = setTimeout(() => { if (state.incomingCall) declineCall(); }, 35000);
+      } else if (state.incomingCall && signal.call_id === state.incomingCall.call.id && (signal.signal_type === "hangup" || signal.signal_type === "decline")) {
+        toast("Caller hung up.");
+        cleanupCall();
       } else if (state.call && signal.call_id === state.call.id) {
         await handleCallSignal(signal);
       }
@@ -461,95 +710,74 @@ function subscribeIncomingCalls() {
     });
 }
 
-async function getMeteredCallAccess(callId) {
-  const { data, error } = await supabase.functions.invoke("metered-call-access", { body: { callId } });
-  if (error) {
-    let detail = "";
-    try {
-      const resp = error.context;
-      if (resp && typeof resp.clone === "function") {
-        const payload = await resp.clone().json();
-        detail = payload?.error || payload?.message || "";
-      }
-    } catch {}
-    throw new Error(detail || "Call room service returned an error. Check METERED_APP_NAME and METERED_SECRET_KEY in Supabase Secrets.");
-  }
-  if (!data?.roomURL || !data?.accessToken) throw new Error(data?.error || "Private call room was not ready.");
-  return data;
-}
-
-function loadMeteredFrameSdk() {
-  if (window.MeteredFrame) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector("script[data-metered-frame-sdk]");
-    if (existing) {
-      existing.addEventListener("load", resolve, { once: true });
-      existing.addEventListener("error", () => reject(new Error("Call SDK failed to load.")), { once: true });
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://cdn.metered.ca/sdk/frame/1.4.3/sdk-frame.min.js";
-    script.dataset.meteredFrameSdk = "true";
-    script.onload = resolve;
-    script.onerror = () => reject(new Error("Call SDK could not load. Check your internet connection."));
-    document.head.appendChild(script);
-  });
-}
-
-async function mountMeteredFrame(access) {
-  await loadMeteredFrameSdk();
-  const container = $("metered-frame");
-  if (!container) throw new Error("Call video area missing.");
-  container.replaceChildren();
-  state.meteredFrame = new window.MeteredFrame();
-  await Promise.resolve(state.meteredFrame.init({
-    roomURL: access.roomURL,
-    width: "100%",
-    height: "100%",
-    autoJoin: true,
-    name: access.name,
-    accessToken: access.accessToken,
-    joinAudioOn: true,
-    joinVideoOn: state.callType === "video",
-    showInviteBox: false,
-    disableScreenSharing: true,
-    disableChat: true
-  }, container));
-}
-
 async function startCall(type) {
+  if (state.call || state.incomingCall || state.callBusy) return;
   const c = state.conversations.find((x) => x.id === state.activeId), peer = conversationPeer(c);
   if (!peer || c?.is_group) { toast("Calls are available in one-to-one chats."); return; }
+  state.callBusy = true;
   try {
     state.callType = type;
-    await checkMediaPermissions(type);
+    state.facingMode = "user";
+    state.micMuted = false;
+    state.camOff = false;
+    state.pendingCandidates = [];
+    state.seenCandidates = new Set();
+    state.iceRestartAttempts = 0;
+
+    showCall("Calling " + profileName(peer), type === "video" ? "VIDEO CALL" : "AUDIO CALL", peer);
+    if ($("end-call")) $("end-call").textContent = "End call";
+    if ($("call-card")) $("call-card").classList.add("ringing");
+    setConnBadge("Starting media…", "");
+
+    const [stream, iceCfg] = await Promise.all([getLocalMedia(type, state.facingMode), fetchIceConfig()]);
+    attachLocalStream(stream);
+
     const { data: call, error } = await supabase.from("call_sessions")
       .insert({ conversation_id: state.activeId, started_by: state.user.id, call_type: type, status: "ringing" })
       .select("id,conversation_id,call_type,status").single();
     if (error) throw error;
-    state.call = { id: call.id, peerId: peer.id, initiator: true };
-    showCall("Calling " + profileName(peer), type === "video" ? "VIDEO CALL" : "AUDIO CALL");
-    if ($("end-call")) $("end-call").textContent = "End call";
-    if ($("call-card")) $("call-card").classList.add("ringing");
-    const access = await getMeteredCallAccess(call.id);
-    await mountMeteredFrame(access);
-    await sendSignal(peer.id, "offer", { call_type: type });
+    state.call = { id: call.id, peerId: peer.id, peer, initiator: true };
+
+    setConnBadge(iceCfg.relayEnabled ? "Ready (P2P + Relay)" : "Ready (STUN-only)", iceCfg.relayEnabled ? "relay" : "");
+    const pc = createPeerConnection(iceCfg.iceServers);
+    const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: type === "video" });
+    await pc.setLocalDescription(offer);
+    await sendSignal(peer.id, "offer", { sdp: offer.sdp, type: offer.type, call_type: type });
+
     if ($("call-subtitle")) $("call-subtitle").textContent = "Ringing " + profileName(peer) + "…";
-    startCallTimer();
+    setRemotePlaceholder(peer, "Ringing " + profileName(peer) + "…");
+
     clearTimeout(state.callRingTimer);
-    state.callRingTimer = setTimeout(() => {
-      if (state.call?.initiator) { toast("No answer — call timed out."); endCall(); }
+    state.callRingTimer = setTimeout(async () => {
+      if (state.call?.initiator && !state.callDurationTimer) {
+        toast("No answer — call timed out.");
+        try {
+          await sendSignal(state.call.peerId, "hangup");
+          await supabase.from("call_sessions").update({ status: "missed", ended_at: new Date().toISOString() }).eq("id", state.call.id);
+        } catch {}
+        cleanupCall();
+      }
     }, 35000);
   } catch (error) {
-    if (state.call?.id) await supabase.from("call_sessions").update({ status: "failed", ended_at: new Date().toISOString() }).eq("id", state.call.id);
+    if (state.call?.id) {
+      await supabase.from("call_sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", state.call.id);
+    }
     cleanupCall();
     toast("Call error: " + (error.message || "Please try again."));
+  } finally {
+    state.callBusy = false;
   }
 }
 
 async function sendSignal(recipientId, type, payload = null) {
   if (!state.call?.id) throw new Error("No active call.");
-  const { error } = await supabase.from("call_signals").insert({ call_id: state.call.id, sender_id: state.user.id, recipient_id: recipientId, signal_type: type, payload });
+  const { error } = await supabase.from("call_signals").insert({
+    call_id: state.call.id,
+    sender_id: state.user.id,
+    recipient_id: recipientId,
+    signal_type: type,
+    payload
+  });
   if (error) throw error;
 }
 
@@ -558,32 +786,94 @@ async function handleCallSignal(signal) {
   if (signal.signal_type === "hangup" || signal.signal_type === "decline") {
     toast(signal.signal_type === "decline" ? "Call declined." : "Call ended.");
     cleanupCall();
+    return;
+  }
+  if (!state.pc) return;
+  try {
+    if (signal.signal_type === "answer" && signal.payload?.sdp) {
+      if (state.pc.signalingState === "have-local-offer") {
+        await state.pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: signal.payload.sdp }));
+        await flushPendingCandidates();
+        if ($("call-card")) $("call-card").classList.remove("ringing");
+        clearTimeout(state.callRingTimer);
+        if ($("call-subtitle")) $("call-subtitle").textContent = "Negotiating best network path…";
+      }
+    } else if (signal.signal_type === "offer" && signal.payload?.sdp) {
+      // Handle ICE restart / renegotiation offer from peer
+      await state.pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: signal.payload.sdp }));
+      await flushPendingCandidates();
+      const answer = await state.pc.createAnswer();
+      await state.pc.setLocalDescription(answer);
+      await sendSignal(signal.sender_id, "answer", { sdp: answer.sdp, type: answer.type });
+    } else if (signal.signal_type === "ice-candidate" && signal.payload) {
+      await addCandidateSafe(signal.payload);
+    }
+  } catch (err) {
+    console.warn("WebRTC signal error:", err);
   }
 }
 
 async function acceptCall() {
   const incoming = state.incomingCall;
-  if (!incoming) return;
+  if (!incoming || state.callBusy) return;
+  state.callBusy = true;
   stopRingTone();
   clearTimeout(state.callRingTimer);
   try {
     state.callType = incoming.call.call_type;
-    await checkMediaPermissions(state.callType);
-    state.call = { id: incoming.call.id, peerId: incoming.signal.sender_id, initiator: false };
-    state.incomingCall = null;
+    state.facingMode = "user";
+    state.micMuted = false;
+    state.camOff = false;
+    state.pendingCandidates = [];
+    state.seenCandidates = new Set();
+    state.iceRestartAttempts = 0;
+
     if ($("call-card")) $("call-card").classList.remove("ringing");
     if ($("accept-call")) $("accept-call").hidden = true;
     if ($("end-call")) $("end-call").textContent = "End call";
-    showCall("Connected with " + profileName(incoming.peer), state.callType === "video" ? "VIDEO CALL" : "AUDIO CALL");
-    const access = await getMeteredCallAccess(state.call.id);
-    await mountMeteredFrame(access);
+    showCall("Connecting to " + profileName(incoming.peer), state.callType === "video" ? "VIDEO CALL" : "AUDIO CALL", incoming.peer);
+    setConnBadge("Starting media…", "");
+
+    const [stream, iceCfg] = await Promise.all([getLocalMedia(state.callType, state.facingMode), fetchIceConfig()]);
+    attachLocalStream(stream);
+
+    state.call = { id: incoming.call.id, peerId: incoming.signal.sender_id, peer: incoming.peer, initiator: false };
+    state.incomingCall = null;
+
+    if (!incoming.signal.payload?.sdp) {
+      throw new Error("Caller offer was missing. Please ask them to call again.");
+    }
+
+    setConnBadge(iceCfg.relayEnabled ? "Connecting (P2P + Relay)…" : "Connecting (STUN)…", iceCfg.relayEnabled ? "relay" : "");
+    const pc = createPeerConnection(iceCfg.iceServers);
+    await pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: incoming.signal.payload.sdp }));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await sendSignal(state.call.peerId, "answer", { sdp: answer.sdp, type: answer.type });
     await supabase.from("call_sessions").update({ status: "accepted", accepted_at: new Date().toISOString() }).eq("id", state.call.id);
-    if ($("call-subtitle")) $("call-subtitle").textContent = "Connected securely via private room.";
-    startCallTimer();
+
+    // Fetch any ICE candidates sent by caller while ringing
+    const { data: earlySignals } = await supabase.from("call_signals")
+      .select("payload")
+      .eq("call_id", state.call.id)
+      .eq("recipient_id", state.user.id)
+      .eq("signal_type", "ice-candidate")
+      .order("created_at", { ascending: true });
+    for (const row of earlySignals || []) {
+      await addCandidateSafe(row.payload);
+    }
+    await flushPendingCandidates();
+
+    if ($("call-title")) $("call-title").textContent = profileName(incoming.peer);
+    if ($("call-subtitle")) $("call-subtitle").textContent = "Negotiating best network path…";
   } catch (error) {
-    if (state.call?.id) await supabase.from("call_sessions").update({ status: "failed", ended_at: new Date().toISOString() }).eq("id", state.call.id);
+    if (state.call?.id) {
+      await supabase.from("call_sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", state.call.id);
+    }
     cleanupCall();
     toast("Could not join call: " + (error.message || "Please try again."));
+  } finally {
+    state.callBusy = false;
   }
 }
 
@@ -600,11 +890,55 @@ async function declineCall() {
   cleanupCall();
 }
 
-function showCall(title, label) {
+function toggleMute() {
+  if (!state.localStream) return;
+  state.micMuted = !state.micMuted;
+  state.localStream.getAudioTracks().forEach((t) => { t.enabled = !state.micMuted; });
+  updateCallButtons();
+}
+
+function toggleCamera() {
+  if (!state.localStream || state.callType !== "video") return;
+  state.camOff = !state.camOff;
+  state.localStream.getVideoTracks().forEach((t) => { t.enabled = !state.camOff; });
+  updateCallButtons();
+}
+
+async function flipCamera() {
+  if (!state.localStream || state.callType !== "video" || !state.pc) return;
+  const nextFacing = state.facingMode === "user" ? "environment" : "user";
+  try {
+    const temp = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { exact: nextFacing }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    }).catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: nextFacing } }));
+    const newTrack = temp.getVideoTracks()[0];
+    if (!newTrack) return;
+    newTrack.enabled = !state.camOff;
+    const sender = state.pc.getSenders().find((s) => s.track?.kind === "video");
+    if (sender) await sender.replaceTrack(newTrack);
+    state.localStream.getVideoTracks().forEach((old) => {
+      state.localStream.removeTrack(old);
+      old.stop();
+    });
+    state.localStream.addTrack(newTrack);
+    state.facingMode = nextFacing;
+    updateCallButtons();
+  } catch {
+    toast("No second camera found on this device.");
+  }
+}
+
+function showCall(title, label, peer = null) {
   if ($("call-title")) $("call-title").textContent = title;
   if ($("call-label")) $("call-label").textContent = label;
-  if ($("call-subtitle")) $("call-subtitle").textContent = "Preparing a private call room…";
+  if ($("call-subtitle")) $("call-subtitle").textContent = "Setting up secure peer-to-peer connection…";
+  if ($("rtc-call-stage")) {
+    $("rtc-call-stage").dataset.mode = state.callType || "video";
+    $("rtc-call-stage").dataset.remote = "waiting";
+  }
+  if (peer) setRemotePlaceholder(peer, state.callType === "video" ? "Connecting video…" : "Connecting audio…");
   if ($("call-modal")) $("call-modal").hidden = false;
+  updateCallButtons();
 }
 
 async function endCall() {
@@ -621,11 +955,36 @@ function cleanupCall(close = true) {
   stopRingTone();
   stopCallTimer();
   clearTimeout(state.callRingTimer);
-  try { state.meteredFrame?.leave?.(); } catch {}
-  state.meteredFrame = null;
-  if ($("metered-frame")) $("metered-frame").replaceChildren();
+  clearTimeout(state.iceRestartTimer);
+  state.iceRestartAttempts = 0;
+  try {
+    if (state.pc) {
+      state.pc.onicecandidate = null;
+      state.pc.ontrack = null;
+      state.pc.oniceconnectionstatechange = null;
+      state.pc.onconnectionstatechange = null;
+      state.pc.close();
+    }
+  } catch {}
+  state.pc = null;
+  if (state.localStream) {
+    state.localStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+    state.localStream = null;
+  }
+  state.remoteStream = null;
+  if ($("local-video")) $("local-video").srcObject = null;
+  if ($("remote-video")) $("remote-video").srcObject = null;
+  if ($("rtc-call-stage")) $("rtc-call-stage").dataset.remote = "waiting";
+  state.pendingCandidates = [];
+  state.seenCandidates = new Set();
+  state.micMuted = false;
+  state.camOff = false;
+  state.facingMode = "user";
   state.call = null;
   state.incomingCall = null;
+  state.callBusy = false;
+  setConnBadge("", "");
+  updateCallButtons();
   if ($("call-card")) $("call-card").classList.remove("ringing");
   if ($("accept-call")) $("accept-call").hidden = true;
   if ($("end-call")) $("end-call").textContent = "End call";
@@ -984,8 +1343,17 @@ $("attachment")?.addEventListener("change", (e) => { if ($("attachment-name")) $
 $("logout")?.addEventListener("click", async () => { await supabase.auth.signOut(); location.href = "./login.html"; });
 $("audio-call")?.addEventListener("click", () => startCall("audio"));
 $("video-call")?.addEventListener("click", () => startCall("video"));
+$("mute-call")?.addEventListener("click", toggleMute);
+$("camera-call")?.addEventListener("click", toggleCamera);
+$("flip-call")?.addEventListener("click", flipCamera);
 $("accept-call")?.addEventListener("click", acceptCall);
 $("end-call")?.addEventListener("click", () => (state.incomingCall ? declineCall() : endCall()));
+window.addEventListener("beforeunload", () => {
+  if (state.call) {
+    try { sendSignal(state.call.peerId, "hangup"); } catch {}
+    cleanupCall(false);
+  }
+});
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
