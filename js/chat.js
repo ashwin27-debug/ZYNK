@@ -197,7 +197,7 @@ function subscribeIncomingCalls(){
         $("call-title").textContent=(peer?.display_name||peer?.username||"Someone")+" is calling";
         $("call-subtitle").textContent=call.call_type==="video"?"Incoming video call":"Incoming audio call";
         $("call-label").textContent="INCOMING CALL";
-        $("accept-call").hidden=false;$("mute-call").hidden=true;$("camera-call").hidden=true;
+        $("accept-call").hidden=false;
         $("call-modal").hidden=false;
       }else if(state.call&&signal.call_id===state.call.id){await handleCallSignal(signal);}
     }).subscribe(status=>{
@@ -562,7 +562,7 @@ document.querySelectorAll("[data-feed]").forEach(button=>button.addEventListener
 $("new-chat").addEventListener("click",()=>{$("user-search").focus();toast("Search for a username above, then select the person.");});
 $("new-group").addEventListener("click",newGroup);
 $("pulse-create").addEventListener("click",()=>{
-  $("post-caption").value=$("pulse-question").textContent+"\\n";
+  $("post-caption").value=$("pulse-question").textContent+"\n";
   $("post-caption").focus();
   $("post-form").scrollIntoView({behavior:"smooth",block:"center"});
 });
