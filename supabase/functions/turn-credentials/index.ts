@@ -8,34 +8,97 @@ const corsHeaders = {
   "Cache-Control": "no-store"
 };
 
+const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  { urls: ["stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }
+];
+
+function json(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: corsHeaders });
+}
+
+function parseCustomTurnServers(): RTCIceServer[] {
+  const rawUrls = (Deno.env.get("TURN_URLS") || "").trim();
+  const username = (Deno.env.get("TURN_USERNAME") || "").trim();
+  const credential = (Deno.env.get("TURN_CREDENTIAL") || "").trim();
+  if (!rawUrls || !username || !credential) return [];
+
+  const urls = rawUrls
+    .split(",")
+    .map((u) => u.trim())
+    .filter((u) => /^turns?:/i.test(u));
+
+  if (!urls.length) return [];
+  return [{ urls, username, credential }];
+}
+
+async function fetchCloudflareTurnServers(): Promise<RTCIceServer[] | null> {
+  const keyId = (Deno.env.get("CLOUDFLARE_TURN_KEY_ID") || "").trim();
+  const apiToken = (Deno.env.get("CLOUDFLARE_TURN_API_TOKEN") || "").trim();
+  if (!keyId || !apiToken) return null;
+
+  const endpoint = `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${apiToken}`,
+      "Content-Type": "application/json",
+      "Accept": "application/json"
+    },
+    body: JSON.stringify({ ttl: 86400 })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Cloudflare TURN returned HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+  const servers = Array.isArray(data?.iceServers)
+    ? data.iceServers
+    : (data?.iceServers ? [data.iceServers] : []);
+
+  const valid = servers.filter((s: RTCIceServer) => Boolean(s?.urls));
+  return valid.length ? valid : null;
+}
+
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
   if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: corsHeaders });
+    return json({ error: "Method not allowed" }, 405);
   }
 
-  const appName = Deno.env.get("METERED_APP_NAME");
-  const apiKey = Deno.env.get("METERED_API_KEY");
-  if (!appName || !apiKey) {
-    return new Response(JSON.stringify({ error: "TURN relay is not configured." }), { status: 503, headers: corsHeaders });
-  }
-  if (!/^[a-z0-9-]+$/i.test(appName)) {
-    return new Response(JSON.stringify({ error: "Invalid TURN provider app name." }), { status: 500, headers: corsHeaders });
-  }
-
+  // 1. Prefer Cloudflare Realtime TURN (free 1 TB/month, works across mobile/Wi-Fi/strict NATs)
   try {
-    const url = new URL(`https://${appName}.metered.live/api/v1/turn/credentials`);
-    url.searchParams.set("apiKey", apiKey);
-    const upstream = await fetch(url, { headers: { "Accept": "application/json" } });
-    if (!upstream.ok) {
-      return new Response(JSON.stringify({ error: "TURN provider could not issue relay credentials." }), { status: 502, headers: corsHeaders });
+    const cfServers = await fetchCloudflareTurnServers();
+    if (cfServers) {
+      return json({
+        iceServers: [...DEFAULT_STUN_SERVERS, ...cfServers],
+        relayEnabled: true,
+        provider: "cloudflare"
+      });
     }
-    const iceServers = await upstream.json();
-    if (!Array.isArray(iceServers) || !iceServers.some((server) => server?.urls)) {
-      return new Response(JSON.stringify({ error: "TURN provider returned invalid ICE server data." }), { status: 502, headers: corsHeaders });
-    }
-    return new Response(JSON.stringify({ iceServers }), { status: 200, headers: corsHeaders });
-  } catch {
-    return new Response(JSON.stringify({ error: "Could not reach the TURN provider. Please retry." }), { status: 502, headers: corsHeaders });
+  } catch (err) {
+    console.error("Cloudflare TURN error:", err);
   }
+
+  // 2. Fallback to generic custom TURN server (e.g. self-hosted coturn, Xirsys, ExpressTURN, Twilio)
+  const customTurn = parseCustomTurnServers();
+  if (customTurn.length) {
+    return json({
+      iceServers: [...DEFAULT_STUN_SERVERS, ...customTurn],
+      relayEnabled: true,
+      provider: "custom"
+    });
+  }
+
+  // 3. Graceful STUN-only fallback (no 503 error — works on same Wi-Fi & standard home NATs)
+  return json({
+    iceServers: DEFAULT_STUN_SERVERS,
+    relayEnabled: false,
+    provider: "stun-only",
+    note: "Add CLOUDFLARE_TURN_KEY_ID & CLOUDFLARE_TURN_API_TOKEN (or TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL) in Supabase Secrets for guaranteed relay across strict firewalls and mobile networks."
+  });
 });
