@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#ffffff">
   <title>ZYNK — Home</title>
   <link rel="icon" type="image/svg+xml" href="../assets/images/zynk-logo.svg">
-  <link rel="stylesheet" href="../css/chat.css?v=5">
+  <link rel="stylesheet" href="../css/chat.css?v=6">
 </head>
 <body data-view="home">
   <!-- Mobile Header -->
@@ -211,8 +211,9 @@
       <h2 id="call-title">Calling…</h2>
       <p id="call-subtitle">Setting up secure peer-to-peer connection…</p>
       <div class="call-timer" id="call-timer"></div>
-      <div class="rtc-call-stage" id="rtc-call-stage" data-mode="video" data-remote="waiting">
+      <div class="rtc-call-stage" id="rtc-call-stage" data-mode="video" data-remote="waiting" data-transport="webrtc">
         <video id="remote-video" autoplay playsinline></video>
+        <canvas id="remote-canvas"></canvas>
         <div class="rtc-remote-placeholder" id="remote-placeholder">
           <div class="rtc-avatar-pulse" id="remote-avatar">Z</div>
           <span id="remote-status-text">Waiting for peer…</span>
@@ -241,6 +242,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="../js/chat.js?v=4"></script>
+  <script type="module" src="../js/chat.js?v=6"></script>
 </body>
 </html>
