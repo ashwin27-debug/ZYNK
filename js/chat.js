@@ -9,6 +9,9 @@ const state = {
   call: null, callType: null, incomingCall: null, callBusy: false,
   facingMode: "user", micMuted: false, camOff: false,
   iceRestartTimer: null, iceRestartAttempts: 0, relayEnabled: false,
+  wssChannel: null, wssActive: false, wssFallbackTimer: null, wssVideoTimer: null,
+  wssAudioCtx: null, wssAudioSource: null, wssAudioProc: null, wssAudioAccum: [],
+  wssNextPlayTime: 0, wssOffscreen: null,
   callRingTimer: null, callDurationTimer: null, callStartedAt: 0,
   ringAudioCtx: null, ringBeepTimer: null,
   feedMode: "posts", stories: [], savedPostIds: [], reactionsByMsg: {}
@@ -473,9 +476,14 @@ function updateCallButtons() {
 }
 
 function applyAutoFit() {
-  const stage = $("rtc-call-stage"), rv = $("remote-video");
-  if (!stage || !rv || !rv.videoWidth || !rv.videoHeight || !stage.clientWidth || !stage.clientHeight) return;
-  const videoAspect = rv.videoWidth / rv.videoHeight;
+  const stage = $("rtc-call-stage");
+  if (!stage || !stage.clientWidth || !stage.clientHeight) return;
+  const isWss = stage.dataset.transport === "wss";
+  const rv = $("remote-video"), rc = $("remote-canvas");
+  const w = isWss ? rc?.width : rv?.videoWidth;
+  const h = isWss ? rc?.height : rv?.videoHeight;
+  if (!w || !h) return;
+  const videoAspect = w / h;
   const stageAspect = stage.clientWidth / stage.clientHeight;
   const mismatch = Math.max(videoAspect / stageAspect, stageAspect / videoAspect);
   stage.dataset.fit = mismatch > 1.4 ? "contain" : "cover";
@@ -565,6 +573,245 @@ async function detectConnectionRoute(pc) {
   } catch {}
 }
 
+/* Free Cross-Network HTTPS/WSS Relay Fallback (Supabase Realtime Broadcast, port 443) */
+const WSS_SAMPLE_RATE = 12000;
+const WSS_AUDIO_CHUNK = 2048; // ~170ms @ 12kHz (~5.8 msg/s)
+const WSS_VIDEO_INTERVAL = 170; // ~5.8 fps (~11.6 msg/s total with audio)
+
+function downsampleToInt16(input, inRate) {
+  const ratio = inRate / WSS_SAMPLE_RATE;
+  const outLen = Math.max(1, Math.floor(input.length / ratio));
+  const out = new Int16Array(outLen);
+  let pos = 0;
+  for (let i = 0; i < outLen; i++) {
+    const next = Math.min(input.length, Math.round((i + 1) * ratio));
+    let sum = 0, count = 0;
+    for (let j = pos; j < next; j++) { sum += input[j]; count++; }
+    pos = next;
+    const sample = count ? sum / count : 0;
+    out[i] = Math.max(-32768, Math.min(32767, Math.round(sample * 32767)));
+  }
+  return out;
+}
+
+function int16ToBase64(i16) {
+  const bytes = new Uint8Array(i16.buffer, i16.byteOffset, i16.byteLength);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+function base64ToInt16(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Int16Array(bytes.buffer);
+}
+
+function ensureWssAudioCtx() {
+  if (!state.wssAudioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try { state.wssAudioCtx = new Ctx(); } catch { return null; }
+  }
+  if (state.wssAudioCtx.state === "suspended") {
+    state.wssAudioCtx.resume().catch(() => {});
+  }
+  return state.wssAudioCtx;
+}
+
+function playWssAudioChunk(b64) {
+  const ctx = ensureWssAudioCtx();
+  if (!ctx || !b64) return;
+  try {
+    const i16 = base64ToInt16(b64);
+    if (!i16.length) return;
+    const buffer = ctx.createBuffer(1, i16.length, WSS_SAMPLE_RATE);
+    const ch = buffer.getChannelData(0);
+    for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if (state.wssNextPlayTime < now || state.wssNextPlayTime - now > 0.5) {
+      state.wssNextPlayTime = now + 0.1;
+    }
+    src.start(state.wssNextPlayTime);
+    state.wssNextPlayTime += buffer.duration;
+  } catch {}
+}
+
+function renderWssVideoFrame(dataUrl) {
+  const stage = $("rtc-call-stage"), rc = $("remote-canvas");
+  if (!rc || !dataUrl) return;
+  const img = new Image();
+  img.onload = () => {
+    if (!state.call || !state.wssActive) return;
+    if (rc.width !== img.width || rc.height !== img.height) {
+      rc.width = img.width;
+      rc.height = img.height;
+    }
+    const ctx = rc.getContext("2d");
+    if (ctx) ctx.drawImage(img, 0, 0, rc.width, rc.height);
+    if (stage) {
+      stage.dataset.transport = "wss";
+      stage.dataset.remote = "live";
+      applyAutoFit();
+    }
+  };
+  img.src = dataUrl;
+}
+
+function joinWssRelayChannel(callId) {
+  leaveWssRelayChannel();
+  const ch = supabase.channel("call-relay-" + callId, {
+    config: { broadcast: { self: false, ack: false } }
+  });
+  ch.on("broadcast", { event: "ctl" }, ({ payload }) => {
+    if (!state.call || state.call.id !== callId) return;
+    if (payload?.type === "ready" && !state.wssActive) {
+      startWssRelay(false);
+    } else if (payload?.type === "cam-off" && state.wssActive) {
+      const stage = $("rtc-call-stage");
+      if (stage) stage.dataset.remote = "waiting";
+      if ($("remote-status-text")) $("remote-status-text").textContent = "Camera off";
+    }
+  });
+  ch.on("broadcast", { event: "v" }, ({ payload }) => {
+    if (!state.call || state.call.id !== callId) return;
+    if (!state.wssActive) startWssRelay(false);
+    if (payload?.d) renderWssVideoFrame(payload.d);
+  });
+  ch.on("broadcast", { event: "a" }, ({ payload }) => {
+    if (!state.call || state.call.id !== callId) return;
+    if (!state.wssActive) startWssRelay(false);
+    if (payload?.d) playWssAudioChunk(payload.d);
+  });
+  ch.subscribe();
+  state.wssChannel = ch;
+}
+
+function leaveWssRelayChannel() {
+  stopWssRelay(true);
+  if (state.wssChannel) {
+    try { supabase.removeChannel(state.wssChannel); } catch {}
+    state.wssChannel = null;
+  }
+}
+
+function scheduleWssFallback(delayMs = 5500) {
+  clearTimeout(state.wssFallbackTimer);
+  if (state.relayEnabled || state.wssActive) return;
+  const callId = state.call?.id;
+  if (!callId) return;
+  state.wssFallbackTimer = setTimeout(() => {
+    if (!state.call || state.call.id !== callId || state.wssActive) return;
+    const ice = state.pc?.iceConnectionState;
+    const conn = state.pc?.connectionState;
+    if (ice !== "connected" && ice !== "completed" && conn !== "connected") {
+      startWssRelay(true);
+    }
+  }, delayMs);
+}
+
+function startWssAudioCapture() {
+  if (state.wssAudioProc || !state.localStream) return;
+  const audioTracks = state.localStream.getAudioTracks();
+  if (!audioTracks.length) return;
+  const ctx = ensureWssAudioCtx();
+  if (!ctx) return;
+  try {
+    const audioOnly = new MediaStream([audioTracks[0]]);
+    state.wssAudioSource = ctx.createMediaStreamSource(audioOnly);
+    const proc = ctx.createScriptProcessor(2048, 1, 1);
+    const zeroGain = ctx.createGain();
+    zeroGain.gain.value = 0;
+    state.wssAudioAccum = [];
+    proc.onaudioprocess = (ev) => {
+      if (!state.wssActive || state.micMuted || !state.wssChannel) return;
+      const pcm = downsampleToInt16(ev.inputBuffer.getChannelData(0), ctx.sampleRate);
+      for (let i = 0; i < pcm.length; i++) state.wssAudioAccum.push(pcm[i]);
+      if (state.wssAudioAccum.length >= WSS_AUDIO_CHUNK) {
+        const chunk = Int16Array.from(state.wssAudioAccum.splice(0, WSS_AUDIO_CHUNK));
+        state.wssChannel.send({ type: "broadcast", event: "a", payload: { d: int16ToBase64(chunk) } }).catch(() => {});
+      }
+    };
+    state.wssAudioSource.connect(proc);
+    proc.connect(zeroGain);
+    zeroGain.connect(ctx.destination);
+    state.wssAudioProc = { proc, zeroGain };
+  } catch {}
+}
+
+function startWssVideoCapture() {
+  clearInterval(state.wssVideoTimer);
+  if (state.callType !== "video") return;
+  if (!state.wssOffscreen) state.wssOffscreen = document.createElement("canvas");
+  const canvas = state.wssOffscreen;
+  const ctx = canvas.getContext("2d");
+  state.wssVideoTimer = setInterval(() => {
+    if (!state.wssActive || state.camOff || !state.wssChannel) return;
+    const lv = $("local-video");
+    if (!lv || lv.readyState < 2 || !lv.videoWidth || !lv.videoHeight) return;
+    const maxDim = 320;
+    const scale = Math.min(1, maxDim / Math.max(lv.videoWidth, lv.videoHeight));
+    const w = Math.max(64, Math.round(lv.videoWidth * scale));
+    const h = Math.max(64, Math.round(lv.videoHeight * scale));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    ctx.drawImage(lv, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.5);
+    if (dataUrl.length < 180000) {
+      state.wssChannel.send({ type: "broadcast", event: "v", payload: { d: dataUrl } }).catch(() => {});
+    }
+  }, WSS_VIDEO_INTERVAL);
+}
+
+function startWssRelay(announce = true) {
+  if (!state.call || !state.wssChannel) return;
+  const already = state.wssActive;
+  state.wssActive = true;
+  clearTimeout(state.wssFallbackTimer);
+  clearTimeout(state.callRingTimer);
+  if ($("call-card")) $("call-card").classList.remove("ringing");
+  const stage = $("rtc-call-stage");
+  if (stage) stage.dataset.transport = "wss";
+  setConnBadge("Relayed (WSS 443)", "relay");
+  if ($("call-subtitle")) $("call-subtitle").textContent = "Connected across networks via HTTPS/WSS fallback relay.";
+  if ($("remote-status-text")) {
+    $("remote-status-text").textContent = state.callType === "audio" ? "Audio connected (WSS Relay)" : "Streaming video over WSS Relay…";
+  }
+  startCallTimer();
+  startWssAudioCapture();
+  startWssVideoCapture();
+  if (announce && !already) {
+    state.wssChannel.send({ type: "broadcast", event: "ctl", payload: { type: "ready" } }).catch(() => {});
+  }
+}
+
+function stopWssRelay(closeAudio = false) {
+  clearTimeout(state.wssFallbackTimer);
+  clearInterval(state.wssVideoTimer);
+  state.wssVideoTimer = null;
+  state.wssActive = false;
+  state.wssAudioAccum = [];
+  if (state.wssAudioProc) {
+    try { state.wssAudioSource?.disconnect(); } catch {}
+    try { state.wssAudioProc.proc?.disconnect(); } catch {}
+    try { state.wssAudioProc.zeroGain?.disconnect(); } catch {}
+    state.wssAudioProc = null;
+    state.wssAudioSource = null;
+  }
+  if (closeAudio && state.wssAudioCtx) {
+    try { state.wssAudioCtx.close(); } catch {}
+    state.wssAudioCtx = null;
+  }
+  state.wssNextPlayTime = 0;
+  const stage = $("rtc-call-stage");
+  if (stage && stage.dataset.transport === "wss") stage.dataset.transport = "webrtc";
+}
+
 function createPeerConnection(iceServers) {
   const pc = new RTCPeerConnection({
     iceServers,
@@ -637,39 +884,35 @@ function createPeerConnection(iceServers) {
     const conn = pc.connectionState;
     if (ice === "connected" || ice === "completed" || conn === "connected") {
       clearTimeout(state.iceRestartTimer);
+      clearTimeout(state.wssFallbackTimer);
       state.iceRestartAttempts = 0;
       clearTimeout(state.callRingTimer);
+      if (state.wssActive) stopWssRelay(false);
       if ($("call-card")) $("call-card").classList.remove("ringing");
       startCallTimer();
       detectConnectionRoute(pc);
     } else if (ice === "checking" || conn === "connecting") {
-      setConnBadge(state.relayEnabled ? "Connecting (P2P + Relay)…" : "Connecting (STUN-only)…", "");
-      if (!state.relayEnabled && $("call-subtitle")) {
-        $("call-subtitle").textContent = "No TURN relay configured — works on same Wi-Fi, may fail on mobile/other networks.";
+      if (!state.wssActive) {
+        setConnBadge(state.relayEnabled ? "Connecting (P2P + Relay)…" : "Connecting (auto WSS fallback)…", "");
+        if (!state.relayEnabled && $("call-subtitle")) {
+          $("call-subtitle").textContent = "Trying direct P2P first — switches to WSS 443 relay automatically if needed.";
+        }
       }
     } else if (ice === "disconnected" || conn === "disconnected") {
-      setConnBadge("Reconnecting…", "warn");
-      clearTimeout(state.iceRestartTimer);
-      state.iceRestartTimer = setTimeout(() => attemptIceRestart(), 3000);
+      if (!state.wssActive) {
+        setConnBadge("Reconnecting…", "warn");
+        clearTimeout(state.iceRestartTimer);
+        state.iceRestartTimer = setTimeout(() => attemptIceRestart(), 3000);
+      }
     } else if (ice === "failed" || conn === "failed") {
-      if (state.iceRestartAttempts < 2 && state.call?.initiator) {
+      if (!state.relayEnabled && state.wssChannel) {
+        startWssRelay(true);
+      } else if (state.iceRestartAttempts < 2 && state.call?.initiator) {
         setConnBadge("Retrying route…", "warn");
         attemptIceRestart();
       } else {
-        setConnBadge("Network blocked (need TURN)", "warn");
-        if ($("call-subtitle")) {
-          $("call-subtitle").textContent = state.relayEnabled
-            ? "Could not reach peer across networks. Please retry."
-            : "Different networks blocked by NAT. Add Cloudflare TURN secrets in Supabase to show video.";
-        }
-        if ($("remote-status-text")) {
-          $("remote-status-text").textContent = state.relayEnabled
-            ? "Connection failed — try calling again."
-            : "TURN relay required for different networks.";
-        }
-        toast(state.relayEnabled
-          ? "Call connection lost across networks."
-          : "Cross-network video blocked — add Cloudflare TURN secrets in Supabase.");
+        setConnBadge("Network blocked", "warn");
+        if ($("call-subtitle")) $("call-subtitle").textContent = "Could not reach peer across networks. Please retry.";
       }
     }
   };
@@ -788,8 +1031,9 @@ async function startCall(type) {
       .select("id,conversation_id,call_type,status").single();
     if (error) throw error;
     state.call = { id: call.id, peerId: peer.id, peer, initiator: true };
+    joinWssRelayChannel(call.id);
 
-    setConnBadge(iceCfg.relayEnabled ? "Ready (P2P + Relay)" : "Ready (STUN-only)", iceCfg.relayEnabled ? "relay" : "");
+    setConnBadge(iceCfg.relayEnabled ? "Ready (P2P + Relay)" : "Ready (P2P + WSS fallback)", iceCfg.relayEnabled ? "relay" : "");
     const pc = createPeerConnection(iceCfg.iceServers);
     const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: type === "video" });
     await pc.setLocalDescription(offer);
@@ -848,6 +1092,7 @@ async function handleCallSignal(signal) {
         if ($("call-card")) $("call-card").classList.remove("ringing");
         clearTimeout(state.callRingTimer);
         if ($("call-subtitle")) $("call-subtitle").textContent = "Negotiating best network path…";
+        scheduleWssFallback(5500);
       }
     } else if (signal.signal_type === "offer" && signal.payload?.sdp) {
       // Handle ICE restart / renegotiation offer from peer
@@ -890,12 +1135,13 @@ async function acceptCall() {
 
     state.call = { id: incoming.call.id, peerId: incoming.signal.sender_id, peer: incoming.peer, initiator: false };
     state.incomingCall = null;
+    joinWssRelayChannel(state.call.id);
 
     if (!incoming.signal.payload?.sdp) {
       throw new Error("Caller offer was missing. Please ask them to call again.");
     }
 
-    setConnBadge(iceCfg.relayEnabled ? "Connecting (P2P + Relay)…" : "Connecting (STUN)…", iceCfg.relayEnabled ? "relay" : "");
+    setConnBadge(iceCfg.relayEnabled ? "Connecting (P2P + Relay)…" : "Connecting (P2P + WSS)…", iceCfg.relayEnabled ? "relay" : "");
     const pc = createPeerConnection(iceCfg.iceServers);
     await pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: incoming.signal.payload.sdp }));
     const answer = await pc.createAnswer();
@@ -917,6 +1163,7 @@ async function acceptCall() {
 
     if ($("call-title")) $("call-title").textContent = profileName(incoming.peer);
     if ($("call-subtitle")) $("call-subtitle").textContent = "Negotiating best network path…";
+    scheduleWssFallback(5500);
   } catch (error) {
     if (state.call?.id) {
       await supabase.from("call_sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", state.call.id);
@@ -952,6 +1199,9 @@ function toggleCamera() {
   if (!state.localStream || state.callType !== "video") return;
   state.camOff = !state.camOff;
   state.localStream.getVideoTracks().forEach((t) => { t.enabled = !state.camOff; });
+  if (state.camOff && state.wssActive && state.wssChannel) {
+    state.wssChannel.send({ type: "broadcast", event: "ctl", payload: { type: "cam-off" } }).catch(() => {});
+  }
   updateCallButtons();
 }
 
@@ -1010,6 +1260,7 @@ async function endCall() {
 function cleanupCall(close = true) {
   stopRingTone();
   stopCallTimer();
+  leaveWssRelayChannel();
   clearTimeout(state.callRingTimer);
   clearTimeout(state.iceRestartTimer);
   state.iceRestartAttempts = 0;
@@ -1030,7 +1281,12 @@ function cleanupCall(close = true) {
   state.remoteStream = null;
   if ($("local-video")) $("local-video").srcObject = null;
   if ($("remote-video")) $("remote-video").srcObject = null;
-  if ($("rtc-call-stage")) $("rtc-call-stage").dataset.remote = "waiting";
+  const rc = $("remote-canvas");
+  if (rc) rc.getContext("2d")?.clearRect(0, 0, rc.width, rc.height);
+  if ($("rtc-call-stage")) {
+    $("rtc-call-stage").dataset.remote = "waiting";
+    $("rtc-call-stage").dataset.transport = "webrtc";
+  }
   state.pendingCandidates = [];
   state.seenCandidates = new Set();
   state.micMuted = false;
@@ -1406,6 +1662,7 @@ $("fit-call")?.addEventListener("click", toggleVideoFit);
 $("rtc-call-stage")?.addEventListener("click", () => {
   $("remote-video")?.play().catch(() => {});
   $("local-video")?.play().catch(() => {});
+  ensureWssAudioCtx();
 });
 $("accept-call")?.addEventListener("click", acceptCall);
 $("end-call")?.addEventListener("click", () => (state.incomingCall ? declineCall() : endCall()));
