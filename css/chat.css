@@ -907,7 +907,16 @@ body.theme-dark .pulse-eyebrow { color: #f472b6; background: rgba(244, 114, 182,
   object-fit: cover; object-position: center 22%;
   background: #090a14; opacity: 1; transition: opacity 0.25s ease;
 }
-.rtc-call-stage[data-fit="contain"] #remote-video { object-fit: contain; }
+#remote-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center 22%;
+  background: #090a14; opacity: 0; pointer-events: none;
+  transition: opacity 0.25s ease; z-index: 1;
+}
+.rtc-call-stage[data-transport="wss"][data-remote="live"][data-mode="video"] #remote-canvas { opacity: 1; }
+.rtc-call-stage[data-transport="wss"] #remote-video { opacity: 0; }
+.rtc-call-stage[data-fit="contain"] #remote-video,
+.rtc-call-stage[data-fit="contain"] #remote-canvas { object-fit: contain; }
 .rtc-call-stage[data-remote="waiting"] #remote-video,
 .rtc-call-stage[data-mode="audio"] #remote-video { opacity: 0; }
 
