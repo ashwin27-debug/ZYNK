@@ -249,7 +249,7 @@ a { color: inherit; text-decoration: none; }
   .hero-visual { min-height: 350px; }
   .mock-window { padding: 14px; }
   .mock-photo { height: 140px; }
-  .floating-pill { right: -2px; bottom: 12px; }
+  .floating-pill { position: static; margin-top: 16px; width: 100%; text-align: center; }
   .feature-grid { grid-template-columns: 1fr; }
   .feature-card { min-height: 155px; }
   .unique-strip { padding: 24px; }
